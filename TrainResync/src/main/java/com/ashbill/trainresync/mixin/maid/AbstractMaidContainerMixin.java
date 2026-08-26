@@ -9,12 +9,13 @@ import net.minecraft.world.entity.player.Player;
 
 import com.github.tartaricacid.touhoulittlemaid.inventory.container.AbstractMaidContainer;
 
+import com.ashbill.trainresync.mixin.maid.EntityMaidMixin;
+
 
 @Mixin(value = AbstractMaidContainer.class, remap = false)
 public abstract class AbstractMaidContainerMixin {
     
     @ModifyExpressionValue(
-
         method = "stillValid",
         at = @At(
             value = "INVOKE",
@@ -22,7 +23,7 @@ public abstract class AbstractMaidContainerMixin {
         ),
         remap = true
     )
-    private boolean trainresync$allowAdminMaidMenu(boolean original, @Local Player playerIn) {
-        return original || playerIn.hasPermissions(2);
+    private boolean trainresync$allowAdminAccessMaidContainer(boolean original, @Local Player playerIn) {
+        return EntityMaidMixin.trainresync$adminIsOwner(original, playerIn);
     }
 }
