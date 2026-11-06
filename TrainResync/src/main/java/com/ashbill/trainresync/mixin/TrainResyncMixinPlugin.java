@@ -28,11 +28,24 @@ public class TrainResyncMixinPlugin implements IMixinConfigPlugin {
         LoadingModList mods = LoadingModList.get();
         String prefix = "com.ashbill.trainresync.mixin.";
 
-        if (mixinClassName.startsWith(prefix + "vanilla.")) return true;
+        if (mixinClassName.startsWith(prefix + "cauldron.")) {
+            if (!com.ashbill.trainresync.compat.cauldron.CauldronCompatibility.available()) return false;
+            if (mixinClassName.startsWith(prefix + "cauldron.tavern.")) return hasMods(mods, "kaleidoscope_tavern");
+            if (mixinClassName.startsWith(prefix + "cauldron.cookery.")) return hasMods(mods, "kaleidoscope_cookery");
+            if (mixinClassName.startsWith(prefix + "cauldron.supplementaries.")) return hasMods(mods, "supplementaries");
+            if (mixinClassName.startsWith(prefix + "cauldron.jei.")) return hasMods(mods, "jei");
+            return true;
+        }
+        if (mixinClassName.equals(prefix + "vanilla.LeashableTagMixin"))
+            return com.ashbill.trainresync.config.NiijimaPack.MANAGED;
+        if (mixinClassName.equals(prefix + "localization.RplClientMessageMixin"))
+            return hasMods(mods, "ritchiesprojectilelib");
+        if (mixinClassName.startsWith(prefix + "chloride.")) return hasMods(mods, "chloride");
         if (mixinClassName.startsWith(prefix + "create.")) return hasMods(mods, "create");
         if (mixinClassName.startsWith(prefix + "pantographs.")) return hasMods(mods, "pantographsandwires");
         if (mixinClassName.startsWith(prefix + "maid.")) return hasMods(mods, "touhou_little_maid");
         if (mixinClassName.startsWith(prefix + "trainlights.")) return hasMods(mods, "ctl");
+        if (mixinClassName.startsWith(prefix + "supplementaries.")) return hasMods(mods, "supplementaries", "moonlight");
         if (mixinClassName.startsWith(prefix + "simpleplanes.")) return hasMods(mods, "simpleplanes", "supplementaries");
         if (mixinClassName.startsWith(prefix + "shaders.")) return hasMods(mods, "oculus", "irisflw", "flywheel");
         if (mixinClassName.startsWith(prefix + "mcef.")) {
