@@ -47,6 +47,9 @@
     "create.ContraptionCollisionMixin",
     "create.ContraptionHandlerMixin",
     "create.TrainStatusMixin",
+    "create.NavigationDebugAccessor",
+    "create.NavigationDebugMixin",
+    "create.TrackTargetDebugAccessor",
     "create.RailwaySavedDataMixin",
     "create.RailwayWatchdogMixin",
     "create.RailwayDataStorageMixin",
@@ -67,8 +70,12 @@
     "trainlights.InteriorLightMovementBehaviourMixin",
     "trainlights.LightMovingInteractionMixin",
     "vanilla.EntityMixin",
+    "vanilla.GameModeCommandMixin",
     "vanilla.LeashableTagMixin",
     "vanilla.ServerGamePacketListenerImplMixin"
+  ],
+  "server": [
+    "vanilla.DedicatedServerRconMixin"
   ],
   "client": [
     "search.CreativeSearchBoxAccessor",
