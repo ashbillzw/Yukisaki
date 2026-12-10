@@ -50,6 +50,16 @@ public class TrainResyncMixinPlugin implements IMixinConfigPlugin {
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
         LoadingModList mods = LoadingModList.get();
         String prefix = "com.ashbill.trainresync.mixin.";
+        if (mixinClassName.equals(prefix + "client.BackgroundLaunchMixin"))
+            return Boolean.getBoolean("niijima.background");
+        if (mixinClassName.equals(prefix + "ria.SeatKeyMixin")) return hasMods(mods, "riautomobility");
+        if (mixinClassName.equals(prefix + "ria.JadeSeatKeyMixin")) return hasMods(mods, "riautomobility", "jade", "jei");
+        if (mixinClassName.startsWith(prefix + "vvvf.")) {
+            if (!hasMods(mods, "create", "create_vvvf_simulator", "vvvf_simulator_lib")) return false;
+            // Older Niijima builds already include these hooks.
+            return mods.getModFileById("create_vvvf_simulator").getMods().stream()
+                    .anyMatch(mod -> mod.getModId().equals("create_vvvf_simulator") && mod.getVersion().toString().equals("1.2.1"));
+        }
         if (mixinClassName.startsWith(prefix + "search.fruitsdelight.")) return hasMods(mods, "jei", "fruitsdelight");
         if (mixinClassName.startsWith(prefix + "search.modernfix.")) return hasMods(mods, "jei", "modernfix");
         if (mixinClassName.startsWith(prefix + "search.")) return hasMods(mods, "jei");
@@ -68,7 +78,14 @@ public class TrainResyncMixinPlugin implements IMixinConfigPlugin {
             return hasMods(mods, "ritchiesprojectilelib");
         if (mixinClassName.startsWith(prefix + "chloride.")) return hasMods(mods, "chloride");
         if (mixinClassName.startsWith(prefix + "create.")) return hasMods(mods, "create");
+        if (mixinClassName.startsWith(prefix + "cookery.")) return hasMods(mods, "kaleidoscope_cookery", "farmersdelight");
+        if (mixinClassName.startsWith(prefix + "inbox.")) return hasMods(mods, "email");
         if (mixinClassName.startsWith(prefix + "kubejs.")) return hasMods(mods, "kubejs");
+        if (mixinClassName.startsWith(prefix + "oei.")) {
+            var oei = mods.getModFileById("oneenoughitem");
+            return oei != null && oei.getMods().stream().anyMatch(mod ->
+                    mod.getModId().equals("oneenoughitem") && mod.getVersion().toString().equals("1.0.5.1"));
+        }
         if (mixinClassName.startsWith(prefix + "pantographs.")) return hasMods(mods, "pantographsandwires");
         if (mixinClassName.startsWith(prefix + "maid.")) return hasMods(mods, "touhou_little_maid");
         if (mixinClassName.startsWith(prefix + "trainlights.")) return hasMods(mods, "ctl");
