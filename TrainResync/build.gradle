@@ -57,6 +57,8 @@ dependencies {
     implementation fg.deobf("local:ctl-forge:${ctl_version}")
     implementation fg.deobf("local:touhoulittlemaid:${touhoulittlemaid_version}")
     // Published Forge artifacts, no patched classes on the classpath.
+    compileOnly "local:Steam_Rails:1.6.7+forge-mc1.20.1"
+    compileOnly files(zipTree("libs/create-${create_version}.jar").matching { include "META-INF/jarjar/Registrate-*.jar" })
     // Inbox ships JiuCore as a nested JAR. Both are only needed here for compilation.
     compileOnly "local:Inbox:1.20.1-1.2.1:all"
     compileOnly "local:jiucore-1.20.1:0.0.3-a3"
@@ -143,47 +145,23 @@ tasks.named('processResources', ProcessResources).configure {
     }
 }
 
-tasks.register('cauldronAccountingTest', JavaExec) {
-    dependsOn testClasses
-    classpath = sourceSets.test.runtimeClasspath
-    mainClass = 'com.ashbill.trainresync.compat.cauldron.MilkAmountsTest'
+def ruleTests = [
+    cauldronAccountingTest: 'compat.cauldron.MilkAmountsTest',
+    meituanRulesTest: 'meituan.DeliveryRulesTest',
+    postageTest: 'mail.PostageTest',
+    cauldronPotionMixingTest: 'compat.cauldron.PotionMixingTest',
+    gameMenuConfigTest: 'config.GameMenuConfigTest',
+    worldTimeCommandsTest: 'time.WorldTimeCommandsTest',
+    scheduleRuntimeTest: 'mixin.create.ScheduleRuntimeMixinTest'
+]
+ruleTests.each { taskName, entryPoint ->
+    def ruleTest = tasks.register(taskName, JavaExec) {
+        dependsOn testClasses
+        classpath = sourceSets.test.runtimeClasspath
+        mainClass = "com.ashbill.trainresync.$entryPoint"
+    }
+    check.dependsOn ruleTest
 }
-check.dependsOn cauldronAccountingTest
-
-tasks.register('meituanRulesTest', JavaExec) {
-    dependsOn testClasses
-    classpath = sourceSets.test.runtimeClasspath
-    mainClass = 'com.ashbill.trainresync.meituan.DeliveryRulesTest'
-}
-check.dependsOn meituanRulesTest
-
-tasks.register('cauldronPotionMixingTest', JavaExec) {
-    dependsOn testClasses
-    classpath = sourceSets.test.runtimeClasspath
-    mainClass = 'com.ashbill.trainresync.compat.cauldron.PotionMixingTest'
-}
-check.dependsOn cauldronPotionMixingTest
-
-tasks.register('gameMenuConfigTest', JavaExec) {
-    dependsOn testClasses
-    classpath = sourceSets.test.runtimeClasspath
-    mainClass = 'com.ashbill.trainresync.config.GameMenuConfigTest'
-}
-check.dependsOn gameMenuConfigTest
-
-tasks.register('worldTimeCommandsTest', JavaExec) {
-    dependsOn testClasses
-    classpath = sourceSets.test.runtimeClasspath
-    mainClass = 'com.ashbill.trainresync.time.WorldTimeCommandsTest'
-}
-check.dependsOn worldTimeCommandsTest
-
-tasks.register('scheduleRuntimeTest', JavaExec) {
-    dependsOn testClasses
-    classpath = sourceSets.test.runtimeClasspath
-    mainClass = 'com.ashbill.trainresync.mixin.create.ScheduleRuntimeMixinTest'
-}
-check.dependsOn scheduleRuntimeTest
 
 tasks.register('scheduleEntryTest', JavaExec) {
     dependsOn scheduleIntegrationClasses, tasks.named('jarJar')

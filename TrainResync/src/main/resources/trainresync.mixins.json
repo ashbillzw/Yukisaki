@@ -6,6 +6,7 @@
   "refmap": "trainresync.refmap.json",
   "plugin": "com.ashbill.trainresync.mixin.TrainResyncMixinPlugin",
   "mixins": [
+    "AutoRestartTaskMixin",
     "cauldron.AbstractCauldronBlockMixin",
     "cauldron.AmendmentsForgeMixin",
     "cauldron.BlockStateBaseMixin",
@@ -96,8 +97,11 @@
   ],
   "client": [
     "client.BackgroundLaunchMixin",
+    "client.MaidStorageScrollMixin",
+    "railways.BogeyMenuMixin",
     "ria.SeatKeyMixin",
     "ria.JadeSeatKeyMixin",
+    "inbox.InboxCacheMixin",
     "inbox.InboxMenuMixin",
     "inbox.InboxReminderMixin",
     "search.JeiDisplayMixin",
