@@ -27,6 +27,25 @@ import org.spongepowered.asm.mixin.Mixins;
 
 /** Applies the shipped Mixin configuration to the mapped Create class without starting a game. */
 public final class ScheduleMixinHost {
+    static byte[] transform(String target) throws IOException {
+        byte[] bytes = Launch.classLoader.getClassBytes(target);
+        for (var transformer : Launch.classLoader.getTransformers())
+            bytes = transformer.transform(target, target, bytes);
+        return bytes;
+    }
+
+    private static void checkEditor(byte[] gui) {
+        var node = new org.objectweb.asm.tree.ClassNode();
+        new org.objectweb.asm.ClassReader(gui).accept(node, 0);
+        var missing = new ArrayList<>(List.of("render", "action"));
+        for (var method : node.methods)
+            for (var insn : method.instructions)
+                if (insn instanceof org.objectweb.asm.tree.MethodInsnNode call
+                        && call.owner.equals("com/ashbill/trainresync/schedule/client/EnRoutePanel"))
+                    missing.remove(call.name);
+        if (!missing.isEmpty()) throw new AssertionError("Missing EnRoutePanel calls: " + missing);
+    }
+
     public static void main(String[] args) throws Exception {
         // Supply the mod list used by the production config plugin in this isolated JVM.
         FMLPaths.loadAbsolutePaths(Path.of("").toAbsolutePath());
@@ -75,17 +94,24 @@ public final class ScheduleMixinHost {
             new EnvironmentStateTweaker().getLaunchArguments();
 
             if (audio) {
+                transform("com.simibubi.create.content.decoration.slidingDoor.SlidingDoorMovementBehaviour");
+                transform("com.simibubi.create.content.trains.entity.Train");
                 HeatReadTest.run();
                 VvvfWeavingTest.run();
+                for (String type : List.of("ScheduleScreen", "destination.ChangeThrottleInstruction")) {
+                    String target = "com.simibubi.create.content.trains.schedule." + type;
+                    byte[] gui = transform(target);
+                    if (type.equals("ScheduleScreen")) checkEditor(gui);
+                    System.out.println("Verified schedule editor mixins: " + type + " " + gui.length);
+                }
                 return;
             }
-            String target = "com.simibubi.create.content.trains.schedule.ScheduleRuntime";
-            byte[] bytes = Launch.classLoader.getClassBytes(target);
-            for (var transformer : Launch.classLoader.getTransformers())
-                bytes = transformer.transform(target, target, bytes);
-            // Define the woven class before loading the test that references it.
-            Class<?> samePackage = Class.forName(target + "$State", false, ScheduleMixinHost.class.getClassLoader());
-            MethodHandles.privateLookupIn(samePackage, MethodHandles.lookup()).defineClass(bytes);
+            String pkg = "com.simibubi.create.content.trains.schedule.";
+            Class<?> anchor = Class.forName(pkg + "ScheduleRuntime$State", false, ScheduleMixinHost.class.getClassLoader());
+            var lookup = MethodHandles.privateLookupIn(anchor, MethodHandles.lookup());
+            for (String target : List.of(pkg + "ScheduleEntry", pkg + "ScheduleRuntime")) {
+                lookup.defineClass(transform(target));
+            }
             ScheduleEntryRegression.run();
         }
     }
