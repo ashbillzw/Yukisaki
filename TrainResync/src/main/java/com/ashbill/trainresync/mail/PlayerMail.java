@@ -1,5 +1,7 @@
 package com.ashbill.trainresync.mail;
 
+import com.ashbill.trainresync.currency.Payment;
+import static com.ashbill.trainresync.currency.CoinPlan.Source;
 import cat.jiu.core.util.element.Text;
 import cat.jiu.email.EmailMain;
 import cat.jiu.email.element.Email;
@@ -63,7 +65,7 @@ final class PlayerMail {
     }
 
     private static Reply error(Request request, Result result) {
-        return new Reply(request.id(), result, request.id(), Source.INSUFFICIENT, 0, 0);
+        return new Reply(request.id(), result, request.id(), Source.INSUFFICIENT, 0, 0, 0);
     }
 
     private static Reply evaluate(ServerPlayer player, Request request, Offer confirmed) {
@@ -76,7 +78,7 @@ final class PlayerMail {
         Result limit = usage.check(letter, today);
         if (limit != Result.QUOTE) return error(request, limit);
 
-        var payment = new MailPayment(player, letter.fee());
+        var payment = new Payment(player, letter.fee());
         if (payment.source == Source.INSUFFICIENT) return error(request, Result.FUNDS);
         var offer = new Offer(letter, recipients(player, letter.to()), payment.source);
         int total = offer.targets().size();
@@ -84,28 +86,21 @@ final class PlayerMail {
         if (!offer.equals(confirmed)) {
             UUID ticket = UUID.randomUUID();
             pending.put(player, new Pending(ticket, request.id(), offer));
-            return new Reply(request.id(), Result.QUOTE, ticket, payment.source, total, 0);
+            return new Reply(request.id(), Result.QUOTE, ticket, payment.source, total, 0, 0);
         }
 
-        if (!payment.charge()) return error(request, Result.FUNDS);
-        int sent = 0;
-        try {
-            for (UUID target : offer.targets()) {
-                if (deliver(player, target, letter)) sent++;
-            }
-        } finally {
-            if (sent > 0) {
-                Usage next = usage.used(letter, today);
-                tag.putLong("day", next.day());
-                tag.putInt("count", next.count());
-                tag.putLong("week", next.week());
-                data.put("TrainResyncPostage", tag);
-                player.getPersistentData().put(Player.PERSISTED_NBT_TAG, data);
-            }
-            payment.finish(sent > 0);
+        int sent = payment.transact(offer.targets(), target -> deliver(player, target, letter));
+        if (sent < 0) return error(request, Result.FUNDS);
+        if (sent > 0) {
+            Usage next = usage.used(letter, today);
+            tag.putLong("day", next.day());
+            tag.putInt("count", next.count());
+            tag.putLong("week", next.week());
+            data.put("TrainResyncPostage", tag);
+            player.getPersistentData().put(Player.PERSISTED_NBT_TAG, data);
         }
         Result result = sent == 0 ? Result.FAILED : sent == total ? Result.SENT : Result.PARTIAL;
-        return new Reply(request.id(), result, request.id(), payment.source, total, sent);
+        return new Reply(request.id(), result, request.id(), payment.source, total, sent, sent > 0 ? letter.fee() : 0);
     }
 
     private static Set<UUID> recipients(ServerPlayer player, String to) {
@@ -128,19 +123,26 @@ final class PlayerMail {
         return ids;
     }
 
-    // EmailAPI.sendEmail discards addEmail's save result. Paid mail must observe it.
     private static boolean deliver(ServerPlayer player, UUID target, Letter letter) {
         String sender = player.getGameProfile().getName();
+        Email mail = new Email(new Text(letter.title()), new Text(sender)).setCreateTimeToNow();
+        for (String line : letter.body().split("\n")) mail.addMessage(line);
+        return save(player, target, mail, EmailSenderGroup.PLAYER);
+    }
+
+    // EmailAPI.sendEmail discards the save result needed for postage and welcome receipts.
+    static boolean save(ServerPlayer player, UUID target, Email mail, EmailSenderGroup group) {
+        String sender = mail.getSender().getText();
         String address = target.toString();
         boolean saved = false;
         try {
             Inbox inbox = Inbox.get(target);
-            if (inbox.isInSenderBlacklist(sender)) return false;
-            Email mail = new Email(new Text(letter.title()), new Text(sender)).setCreateTimeToNow();
-            for (String line : letter.body().split("\n")) mail.addMessage(line);
-            var group = EmailSenderGroup.PLAYER;
+            boolean personal = group == EmailSenderGroup.PLAYER;
+            if (personal && inbox.isInSenderBlacklist(sender)) return false;
+            if (!personal && WelcomeMail.alreadyDelivered(inbox, mail)) return true;
             if (MinecraftForge.EVENT_BUS.post(new EmailSendEvent(Phase.START, group, address, mail))) return false;
-            if (mail.hasAttachments()) return false;
+            if (personal && mail.hasAttachments()) return false;
+            if (!personal && mail.getItems().isEmpty()) return false;
             long id = inbox.getEmailHistoryCount() + 1;
             if (inbox.hasEmail(id)) return false;
             try {
@@ -159,7 +161,7 @@ final class PlayerMail {
                 EmailMain.NETWORK.sendMessageToPlayer(new MsgInboxToClient.SendEmail(id, mail), receiver);
             }
         } catch (RuntimeException e) {
-            LOG.error("Player mail delivery to {} failed (saved={})", target, saved, e);
+            LOG.error("Mail delivery to {} failed (saved={})", target, saved, e);
         }
         return saved;
     }

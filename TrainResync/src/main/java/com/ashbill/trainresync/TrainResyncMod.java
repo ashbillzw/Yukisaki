@@ -21,6 +21,8 @@ public class TrainResyncMod {
     }
 
     public TrainResyncMod() {
+        if (net.minecraftforge.fml.ModList.get().isLoaded("patchouli"))
+            com.ashbill.trainresync.sponsorship.ServerGuide.init();
         com.ashbill.trainresync.meituan.DeliveryMarkers.init();
         com.ashbill.trainresync.compat.trainmap.TrainMapSync.init();
         if (net.minecraftforge.fml.ModList.get().isLoaded("create"))
@@ -35,6 +37,7 @@ public class TrainResyncMod {
         }
         if (net.minecraftforge.fml.ModList.get().isLoaded("numismatics")) {
             com.ashbill.trainresync.currency.CurrencyBalance.init();
+            com.ashbill.trainresync.shop.ServerShop.init();
             if (net.minecraftforge.fml.ModList.get().isLoaded("email"))
                 com.ashbill.trainresync.mail.MailChannel.init();
             DistExecutor.safeRunWhenOn(Dist.CLIENT, () -> com.ashbill.trainresync.currency.CurrencyHud::init);

@@ -1,6 +1,7 @@
 package com.ashbill.trainresync.sponsorship;
 
 import com.ashbill.trainresync.chat.PlayerNotice;
+import com.ashbill.trainresync.mail.WelcomeMail;
 import com.ashbill.trainresync.config.TrainResyncConfig;
 import com.mojang.logging.LogUtils;
 import java.io.IOException;
@@ -76,8 +77,15 @@ public final class PlayerSponsorship {
         if (event.phase != TickEvent.Phase.END) return;
         MinecraftServer server = event.getServer();
         var state = servers.get(server);
-        if (state != null && server.getTickCount() % (state.secondary ? 100 : 1200) == 0)
-            state.sync(server);
+        if (state == null || server.getTickCount() % (state.secondary ? 100 : 1200) != 0) return;
+        state.sync(server);
+        if (!state.secondary && state.file != null) {
+            var clock = SponsorshipTime.get(server);
+            for (var player : server.getPlayerList().getPlayers()) {
+                var record = clock.find(player.getStringUUID());
+                if (record != null) state.tryDeliverWelcomeMail(player, clock, record);
+            }
+        }
     }
 
     private void sync(MinecraftServer server) {
@@ -136,6 +144,13 @@ public final class PlayerSponsorship {
             return;
         }
         state.reconcile(player, record);
+        state.tryDeliverWelcomeMail(player, clock, record);
+    }
+
+    private void tryDeliverWelcomeMail(ServerPlayer player, SponsorshipTime clock, CompoundTag record) {
+        if (secondary || file == null) return;
+        clock.tryWelcome(record, returning -> net.minecraftforge.fml.ModList.get().isLoaded("email")
+                && WelcomeMail.deliver(player, returning));
     }
 
     private void reconcile(ServerPlayer player, CompoundTag record) {
@@ -191,7 +206,10 @@ public final class PlayerSponsorship {
         record.putLong("playedTicks", ticks);
         clock.setDirty();
         if (state != null && !state.secondary) {
-            if (ticks == PlayerRank.INDEPENDENT) state.newcomers.remove(id);
+            if (ticks == PlayerRank.INDEPENDENT) {
+                state.newcomers.remove(id);
+                state.tryDeliverWelcomeMail(player, clock, record);
+            }
             if (ticks == PlayerRank.INDEPENDENT || ticks == PlayerRank.HOUR + 1) state.sync(player.server);
         }
     }
@@ -217,7 +235,10 @@ public final class PlayerSponsorship {
                 clock.setDirty();
                 data(player).remove("previousMode");
                 if (state.secondary) data(player).putBoolean("creativeGranted", true);
-                else state.sync(player.server);
+                else {
+                    state.tryDeliverWelcomeMail(player, clock, record);
+                    state.sync(player.server);
+                }
             }
             return changed;
         } finally {
@@ -262,11 +283,15 @@ public final class PlayerSponsorship {
             newcomers.put(target.getUUID(), previous);
             return 0;
         }
+        // Preserve eligibility for failed deliveries even if the sponsor has since left.
+        var record = clock.find(target.getStringUUID());
+        record.putBoolean("sponsoredOnce", true);
+        clock.setDirty();
         if (secondary) {
-            clock.find(target.getStringUUID()).putBoolean("sponsoredOnce", true);
-            clock.setDirty();
             newcomers.remove(target.getUUID());
             data(target).putBoolean("creativeGranted", true);
+        } else {
+            tryDeliverWelcomeMail(target, clock, record);
         }
         data(target).remove("previousMode");
         PlayerNotice.reply(source, () -> Component.literal("已担保 ").append(target.getName()), false);
