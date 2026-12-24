@@ -58,7 +58,9 @@ dependencies {
     compileOnly "local:Patchouli:1.20.1-85-FORGE"
     compileOnly "local:Steam_Rails:1.6.7+forge-mc1.20.1"
     compileOnly "local:watut-forge:1.20.1-1.2.3"
-    compileOnly fg.deobf("local:netmusic:1.5.2-forge+mc1.20.1")
+    def netMusic = fg.deobf("local:netmusic:1.5.2-forge+mc1.20.1")
+    compileOnly netMusic
+    scheduleIntegrationRuntimeOnly netMusic
     compileOnly files(zipTree(createJar).matching { include "META-INF/jarjar/Registrate-*.jar" })
     // The supported map versions are supplied by the pack. Xaero bundles its own GUI library.
     compileOnly "local:ftb-chunks-forge:2001.3.8"
@@ -99,7 +101,7 @@ dependencies {
 }
 
 mixin {
-    add sourceSets.main, "trainresync.refmap.json"
+    add sourceSets.main, "yukisaki.refmap.json"
 }
 
 tasks.named('jar', Jar).configure {
@@ -110,7 +112,7 @@ tasks.named('jar', Jar).configure {
             "Implementation-Title": project.name,
             "Implementation-Version": project.version,
             "Implementation-Vendor": mod_authors,
-            'MixinConfigs': 'trainresync.mixins.json'
+            'MixinConfigs': 'yukisaki.mixins.json'
         ])
     }
 }
@@ -141,7 +143,7 @@ tasks.named('processResources', ProcessResources).configure {
     // Keep the integration data inside the JAR, outside the always-active mod datapack.
     filesMatching(['data/shader_switch_debug/moonlight/soft_fluids/*_milkshake.json',
                    'data/oei/replacements/milk_integration_test.json', 'data/forge/tags/items/milk/milk_bottle.json',
-                   'data/forge/tags/items/bottles/milk.json', 'data/trainresync/tags/items/cauldron_glow_ingredients.json',
+                   'data/forge/tags/items/bottles/milk.json', 'data/yukisaki/tags/items/cauldron_glow_ingredients.json',
                    'data/amendments/tags/moonlight/soft_fluids/can_glow.json']) {
         path = "niijima_cauldron/" + path
     }
@@ -169,16 +171,16 @@ ruleTests.each { taskName, entryPoint ->
     def ruleTest = tasks.register(taskName, JavaExec) {
         dependsOn testClasses
         classpath = sourceSets.test.runtimeClasspath
-        mainClass = "com.ashbill.trainresync.$entryPoint"
+        mainClass = "com.ashbill.yukisaki.$entryPoint"
     }
     check.dependsOn ruleTest
 }
 
-// Generate upgrade inputs in a separate JVM before any TrainResync mixins have been installed.
+// Generate upgrade inputs in a separate JVM before any Yukisaki mixins have been installed.
 tasks.register('plainCreateSchedule', JavaExec) {
     dependsOn scheduleIntegrationClasses
     classpath = sourceSets.scheduleIntegration.runtimeClasspath
-    mainClass = 'com.ashbill.trainresync.test.PlainCreateSchedule'
+    mainClass = 'com.ashbill.yukisaki.test.PlainCreateSchedule'
     workingDir = layout.buildDirectory.dir('schedule-entry-test').get().asFile
     doFirst { workingDir.mkdirs() }
 }
@@ -189,7 +191,7 @@ tasks.register('plainCreateSchedule', JavaExec) {
         dependsOn scheduleIntegrationClasses, tasks.named('jarJar')
         if (!withAudio) dependsOn 'plainCreateSchedule'
         classpath = sourceSets.scheduleIntegration.runtimeClasspath
-        mainClass = 'com.ashbill.trainresync.test.ScheduleMixinHost'
+        mainClass = 'com.ashbill.yukisaki.test.ScheduleMixinHost'
         workingDir = layout.buildDirectory.dir(directory).get().asFile
         jvmArgs '--add-opens=java.base/java.lang.invoke=ALL-UNNAMED'
         doFirst {
@@ -209,7 +211,7 @@ tasks.register('plainCreateSchedule', JavaExec) {
 
 // Keep the exact source with local builds, even before a release commit exists.
 def distributionSource = tasks.register('distributionSource', Zip) {
-    archiveFileName = 'trainresync.zip'
+    archiveFileName = 'yukisaki.zip'
     destinationDirectory = layout.buildDirectory.dir('distribution-source')
     from(projectDir) {
         include 'src/**', 'build.gradle', 'settings.gradle', 'gradle.properties', 'gradle/mods.*'

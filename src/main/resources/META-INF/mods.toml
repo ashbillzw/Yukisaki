@@ -60,4 +60,4 @@ side="BOTH"
 
 [[mixins]]
 modId="${mod_id}"
-config="trainresync.mixins.json"
+config="yukisaki.mixins.json"
