@@ -2,16 +2,15 @@
 
 ## 从源码构建
 
-使用 JDK 17，在仓库根目录执行以下命令。Linux 和 macOS 可将最后一行换成 `sh gradlew build`。
+使用 JDK 17，在仓库根目录执行以下命令。Linux 和 macOS 可将最后一行换成 `./gradlew build`。
 
 ```powershell
-cd TrainResync
 .\gradlew.bat build
 ```
 
-Gradle 在配置时按 [依赖清单](TrainResync/gradle/mods.lock) 校验 SHA-256。先查项目下的 `libs/`，再查环境变量 `NIIJIMA_MODS_DIR` 指定的目录，缺少的文件自动放入 `.gradle/locked-mods/`。JiuCore 从 Inbox 中提取。遇到同名但校验不符的文件会停止，请核对版本。首次配置需要联网，提前准备模组可运行 `.\gradlew.bat prepareMods`。Gradle、Forge 和其余依赖也已缓存时可用 `.\gradlew.bat --offline build`。
+Gradle 在配置时按 [依赖清单](gradle/mods.lock) 校验 SHA-256。先查项目下的 `libs/`，再查环境变量 `NIIJIMA_MODS_DIR` 指定的目录，缺少的文件自动放入 `.gradle/locked-mods/`。JiuCore 从 Inbox 中提取。遇到同名但校验不符的文件会停止，请核对版本。首次配置需要联网，提前准备模组可运行 `.\gradlew.bat prepareMods`。Gradle、Forge 和其余依赖也已缓存时可用 `.\gradlew.bat --offline build`。
 
-成品位于 `TrainResync/build/libs/`，使用以 `-all.jar` 结尾的文件。编译依赖清单不等于游戏安装清单。项目使用 [Mojang 官方映射](https://github.com/MinecraftForge/MCPConfig/blob/master/Mojang.md)，Forge 许可与致谢保留在 TrainResync 目录。
+成品位于 `build/libs/`，使用以 `-all.jar` 结尾的文件。编译依赖清单不等于游戏安装清单。项目使用 [Mojang 官方映射](https://github.com/MinecraftForge/MCPConfig/blob/master/Mojang.md)，Forge 许可与致谢见 [LICENSE.txt](LICENSE.txt) 和 [CREDITS.txt](CREDITS.txt)。
 
 ## Legacy（旧版指令）
 
@@ -42,15 +41,15 @@ MC 1.20.1／Create 0.5.1.j：仅保护 `data/create_tracks.dat`，其他 SavedDa
 
 从 1.6.0.cs 起，安装官方 Create VVVF Simulator Forge 1.2.1 和 VVVF Simulator Library 1.0.6。兼容层仅针对主模组 1.2.1 启用，旧新岛版已含定制功能，不叠加注入。构建时 vvvfWeavingTest 同时加载官方和本项目的 Mixin 配置。
 
-TrainResync 自有代码（含 VVVF 兼容层）沿用 [MIT 许可](LICENSE)。独立安装的 Create VVVF Simulator Forge 1.2.1 采用 GPL-3.0，VVVF Simulator Library 1.0.6 采用 MIT。详见 [VVVF-NOTICE](TrainResync/src/main/resources/META-INF/licenses/VVVF-NOTICE.txt)。JAR 内的 META-INF/sources/trainresync.zip 随附本次 TrainResync 构建源码。
+TrainResync 自有代码（含 VVVF 兼容层）沿用 [MIT 许可](LICENSE)。独立安装的 Create VVVF Simulator Forge 1.2.1 采用 GPL-3.0，VVVF Simulator Library 1.0.6 采用 MIT。详见 [VVVF-NOTICE](src/main/resources/META-INF/licenses/VVVF-NOTICE.txt)。JAR 内的 META-INF/sources/trainresync.zip 随附本次 TrainResync 构建源码。
 
-轮轨录音 `Run_Ballast25m.wav` 来自 BVE Workshop 的[《阪急9300系　モータ音データ素材》](https://bvews.jpn.org/materials/sound-materials/)，原文件未修改，适用 [CC BY-NC 2.1 日本](https://creativecommons.org/licenses/by-nc/2.1/jp/)，限非商业使用。再分发时请随录音保留[作者的日文 Readme 原件（Shift_JIS）](TrainResync/src/main/resources/META-INF/licenses/BVE-Workshop.txt)。
+轮轨录音 `Run_Ballast25m.wav` 来自 BVE Workshop 的[《阪急9300系　モータ音データ素材》](https://bvews.jpn.org/materials/sound-materials/)，原文件未修改，适用 [CC BY-NC 2.1 日本](https://creativecommons.org/licenses/by-nc/2.1/jp/)，限非商业使用。再分发时请随录音保留[作者的日文 Readme 原件（Shift_JIS）](src/main/resources/META-INF/licenses/BVE-Workshop.txt)。
 
 ## Create 6 列车地图回移（1.6.0.do）
 
 在 Create 0.5.1.j 上为 FTB Chunks 和 Xaero 全屏地图显示轨道、车站与列车。客户端与服务端都装有支持该协议的 TrainResync 时才同步列车位置。旧存档没有地图车色，沿用上游默认色。图层开关和主题保存在 `config/trainresync-map-client.toml`。
 
-构建从 Xaero 原包读取嵌套的 XaeroLib，不将地图模组打入成品。上游版本和许可见 [Create-trainmap-sources](TrainResync/src/main/resources/META-INF/licenses/Create-trainmap-sources.txt)。
+构建从 Xaero 原包读取嵌套的 XaeroLib，不将地图模组打入成品。上游版本和许可见 [Create-trainmap-sources](src/main/resources/META-INF/licenses/Create-trainmap-sources.txt)。
 
 ## 时刻表途中执行与播放唱片（1.6.0.dp）
 
