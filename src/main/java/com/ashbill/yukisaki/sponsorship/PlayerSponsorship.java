@@ -7,7 +7,9 @@ import com.mojang.logging.LogUtils;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import net.minecraft.commands.CommandSourceStack;
@@ -38,12 +40,16 @@ public final class PlayerSponsorship {
     private final boolean secondary;
     private final RankFile file;
     private final SponsorshipTime prepared;
+    private final Set<UUID> shadowBans;
+    private final Set<UUID> sessionReleases = new HashSet<>();
     // Only online newcomers appear here. A null sponsor means they're waiting.
     private final Map<UUID, UUID> newcomers = new HashMap<>();
     private Map<UUID, PlayerRank> primary = Map.of();
 
-    private PlayerSponsorship(YukisakiConfig.Sponsorship cfg, MinecraftServer server) {
+    private PlayerSponsorship(YukisakiConfig.Sponsorship cfg, MinecraftServer server) throws IOException {
         secondary = cfg.secondary();
+        shadowBans = cfg.ranksFile() == null ? Set.of()
+                : RankFile.readShadowBans(cfg.ranksFile().resolveSibling("shadow-bans.txt"));
         prepared = cfg.ranksFile() == null ? null : SponsorshipTime.prepare(server);
         file = cfg.ranksFile() == null ? null : new RankFile(cfg.ranksFile(), cfg.ranksSource());
     }
@@ -114,15 +120,29 @@ public final class PlayerSponsorship {
         return player.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG).getCompound(KEY);
     }
 
+    private boolean held(UUID id) {
+        return shadowBans.contains(id) && !sessionReleases.contains(id);
+    }
+
+    static boolean waitingForSponsor(ServerPlayer player) {
+        var state = servers.get(player.server);
+        return state != null && state.waitingForSponsor(player.getUUID());
+    }
+
+    private boolean waitingForSponsor(UUID id) {
+        return newcomers.containsKey(id) && newcomers.get(id) == null;
+    }
+
     public static boolean waiting(ServerPlayer player) {
         var state = servers.get(player.server);
         UUID id = player.getUUID();
-        return state != null && state.newcomers.containsKey(id) && state.newcomers.get(id) == null;
+        return state != null && (state.held(id) || state.waitingForSponsor(id));
     }
 
     private PlayerRank rank(ServerPlayer player, CompoundTag record) {
         var local = PlayerRank.local(record, secondary, Instant.now());
-        return local.higher(primary.getOrDefault(player.getUUID(), PlayerRank.NEWCOMER));
+        UUID id = player.getUUID();
+        return local.effective(primary.getOrDefault(id, PlayerRank.NEWCOMER), shadowBans.contains(id));
     }
 
     @SubscribeEvent
@@ -143,18 +163,24 @@ public final class PlayerSponsorship {
             }
             return;
         }
+        state.sessionReleases.remove(player.getUUID());
         state.reconcile(player, record);
         state.tryDeliverWelcomeMail(player, clock, record);
     }
 
     private void tryDeliverWelcomeMail(ServerPlayer player, SponsorshipTime clock, CompoundTag record) {
-        if (secondary || file == null) return;
+        if (secondary || file == null || shadowBans.contains(player.getUUID())) return;
         clock.tryWelcome(record, returning -> net.minecraftforge.fml.ModList.get().isLoaded("email")
                 && WelcomeMail.deliver(player, returning));
     }
 
     private void reconcile(ServerPlayer player, CompoundTag record) {
-        if (rank(player, record) == PlayerRank.NEWCOMER) {
+        var rank = rank(player, record);
+        if (rank == PlayerRank.SHADOW_BANNED) {
+            if (held(player.getUUID())) restrict(player, GameType.SPECTATOR);
+            return;
+        }
+        if (rank == PlayerRank.NEWCOMER) {
             waitForSponsor(player);
             return;
         }
@@ -171,10 +197,13 @@ public final class PlayerSponsorship {
 
     private void waitForSponsor(ServerPlayer player) {
         newcomers.put(player.getUUID(), null);
+        restrict(player, secondary ? GameType.ADVENTURE : GameType.SPECTATOR);
+    }
+
+    private static void restrict(ServerPlayer player, GameType waitingMode) {
         var flags = data(player);
         var current = player.gameMode.getGameModeForPlayer();
         if (!flags.contains("previousMode")) flags.putInt("previousMode", current.getId());
-        var waitingMode = secondary ? GameType.ADVENTURE : GameType.SPECTATOR;
         if (current != waitingMode) player.setGameMode(waitingMode);
     }
 
@@ -184,6 +213,7 @@ public final class PlayerSponsorship {
         var state = servers.get(player.server);
         if (state == null) return;
         UUID id = player.getUUID();
+        state.sessionReleases.remove(id);
         state.newcomers.remove(id);
         for (var entry : state.newcomers.entrySet()) {
             if (!id.equals(entry.getValue())) continue;
@@ -198,6 +228,10 @@ public final class PlayerSponsorship {
         if (event.phase != TickEvent.Phase.END || !(event.player instanceof ServerPlayer player)) return;
         var state = servers.get(player.server);
         UUID id = player.getUUID();
+        if (state != null && state.shadowBans.contains(id)) {
+            if (!state.sessionReleases.contains(id) && !player.isSpectator()) player.setGameMode(GameType.SPECTATOR);
+            return;
+        }
         if (state != null && state.newcomers.containsKey(id) && (state.newcomers.get(id) == null || player.isSpectator())) return;
         SponsorshipTime clock = SponsorshipTime.get(player.server);
         CompoundTag record = clock.find(player.getStringUUID());
@@ -217,6 +251,17 @@ public final class PlayerSponsorship {
     public static boolean adminGameMode(ServerPlayer player, GameType mode, CommandSourceStack source, BooleanSupplier change) {
         var state = servers.get(player.server);
         UUID id = player.getUUID();
+        if (state != null && state.shadowBans.contains(id)) {
+            // Allow the command through the game mode event, without granting permanent eligibility.
+            boolean first = state.sessionReleases.add(id);
+            boolean changed = false;
+            try {
+                changed = change.getAsBoolean();
+                return changed;
+            } finally {
+                if (player.isSpectator() || (first && !changed)) state.sessionReleases.remove(id);
+            }
+        }
         if (state == null || !state.newcomers.containsKey(id) ||
                 (mode != GameType.SURVIVAL && mode != GameType.CREATIVE)) return change.getAsBoolean();
         UUID sponsor = state.newcomers.remove(id);
@@ -248,7 +293,8 @@ public final class PlayerSponsorship {
     @SubscribeEvent
     public static void changeMode(PlayerEvent.PlayerChangeGameModeEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player) || !waiting(player)) return;
-        var allowed = servers.get(player.server).secondary ? GameType.ADVENTURE : GameType.SPECTATOR;
+        var state = servers.get(player.server);
+        var allowed = state.secondary && !state.shadowBans.contains(player.getUUID()) ? GameType.ADVENTURE : GameType.SPECTATOR;
         if (event.getNewGameMode() != allowed) event.setCanceled(true);
     }
 
@@ -264,6 +310,7 @@ public final class PlayerSponsorship {
     }
 
     private int sponsor(CommandSourceStack source, ServerPlayer veteran, ServerPlayer target) {
+        if (shadowBans.contains(veteran.getUUID()) || shadowBans.contains(target.getUUID())) return 0;
         var clock = SponsorshipTime.get(veteran.server);
         if (rank(veteran, clock.find(veteran.getStringUUID())) != PlayerRank.VETERAN) {
             PlayerNotice.failure(source, "需要由老玩家担保");

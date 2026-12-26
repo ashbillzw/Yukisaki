@@ -60,7 +60,7 @@ public final class ServerGuide {
     }
 
     private static void welcome(ServerPlayer player) {
-        if (player == null || !player.isSpectator() || !PlayerSponsorship.waiting(player)) return;
+        if (player == null || !player.isSpectator() || !PlayerSponsorship.waitingForSponsor(player)) return;
         var data = player.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG);
         if (data.getBoolean(SEEN)) return;
         PatchouliAPI.get().openBookEntry(player, BOOK, JOIN, 0);

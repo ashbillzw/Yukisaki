@@ -138,8 +138,10 @@ public final class SponsorshipTest {
             record.remove(key);
         }
         PlayerRank[] ordered = {NEWCOMER, MEMBER, VETERAN};
-        for (int a = 0; a < ordered.length; a++) for (int b = 0; b < ordered.length; b++)
-            check(ordered[a].higher(ordered[b]) == ordered[Math.max(a, b)], "Two-server rank matrix");
+        for (int a = 0; a < ordered.length; a++) for (int b = 0; b < ordered.length; b++) {
+            check(ordered[a].effective(ordered[b], false) == ordered[Math.max(a, b)], "Two-server rank matrix");
+            check(ordered[a].effective(ordered[b], true) == SHADOW_BANNED, "Restriction overrides both ranks");
+        }
         var file = Files.createTempFile("sponsorship", ".json");
         try {
             Files.writeString(file, "{\"playerSponsorship\":true}");
@@ -154,6 +156,22 @@ public final class SponsorshipTest {
             }
             var member = UUID.randomUUID();
             var veteran = UUID.randomUUID();
+            var privateFile = file.resolveSibling(file.getFileName() + ".txt");
+            check(RankFile.readShadowBans(privateFile).isEmpty(), "Missing private file");
+            try {
+                Files.writeString(privateFile, veteran + "\n\n" + veteran + "\n");
+                var blocked = RankFile.readShadowBans(privateFile);
+                check(blocked.equals(java.util.Set.of(veteran)), "Only listed UUIDs");
+                Files.writeString(privateFile, veteran + "\n1-2-3-4-5");
+                try {
+                    RankFile.readShadowBans(privateFile);
+                    throw new AssertionError("Partial private list accepted");
+                } catch (IOException expected) {
+                    check(!expected.getMessage().contains("1-2-3-4-5"), "Leaked private line");
+                }
+            } finally {
+                Files.deleteIfExists(privateFile);
+            }
             var ranks = Map.of(member, MEMBER, veteran, VETERAN);
             RankFile.write(file, "example-main", ranks);
             check(RankFile.read(file, "example-main").equals(ranks), "Snapshot round trip");

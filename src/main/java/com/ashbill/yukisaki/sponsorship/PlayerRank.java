@@ -5,7 +5,7 @@ import java.time.ZoneId;
 import net.minecraft.nbt.CompoundTag;
 
 enum PlayerRank {
-    NEWCOMER(0), MEMBER(1), VETERAN(2);
+    NEWCOMER(0), MEMBER(1), VETERAN(2), SHADOW_BANNED(-1);
 
     final int level;
 
@@ -30,7 +30,9 @@ enum PlayerRank {
                 ? record.getBoolean("sponsoredOnce") : record.getLong("playedTicks") >= INDEPENDENT);
     }
 
-    PlayerRank higher(PlayerRank other) {
-        return level >= other.level ? this : other;
+    // The local restriction overrides both ordinary ranks and is never a shared rank code.
+    PlayerRank effective(PlayerRank primary, boolean shadowBanned) {
+        if (shadowBanned) return SHADOW_BANNED;
+        return level >= primary.level ? this : primary;
     }
 }

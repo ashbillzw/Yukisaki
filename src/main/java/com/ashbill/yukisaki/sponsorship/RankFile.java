@@ -10,7 +10,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -33,6 +35,25 @@ final class RankFile implements AutoCloseable {
     RankFile(Path path, String source) {
         this.path = path;
         this.source = source;
+    }
+
+    static Set<UUID> readShadowBans(Path path) throws IOException {
+        if (Files.notExists(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return Set.of();
+        var ids = new HashSet<UUID>();
+        int line = 0;
+        for (String raw : Files.readAllLines(path)) {
+            line++;
+            String value = raw.strip();
+            if (value.isEmpty()) continue;
+            try {
+                UUID id = UUID.fromString(value);
+                if (!id.toString().equalsIgnoreCase(value)) throw new IllegalArgumentException();
+                ids.add(id);
+            } catch (IllegalArgumentException invalid) {
+                throw new IOException("Invalid UUID in " + path + " at line " + line);
+            }
+        }
+        return Set.copyOf(ids);
     }
 
     void publish(Map<UUID, PlayerRank> ranks) {
