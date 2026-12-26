@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 
 @Mixin(PlayerList.class)
-abstract class PlayerListMixin {
+abstract class PlayerListMixin implements WhitelistMessage.Source {
     @Unique private final String yukisaki$reason = yukisaki$loadReason();
 
     @Unique
@@ -24,6 +24,11 @@ abstract class PlayerListMixin {
             LogUtils.getLogger().warn("Cannot read maintenanceReason, using vanilla whitelist message", e);
             return "";
         }
+    }
+
+    @Override
+    public String yukisaki$whitelistReason() {
+        return yukisaki$reason;
     }
 
     @ModifyReturnValue(method = "canPlayerLogin", at = @At("RETURN"))

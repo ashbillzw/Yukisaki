@@ -3,7 +3,6 @@ package com.ashbill.yukisaki.client;
 import com.cinemamod.mcef.MCEF;
 import com.ashbill.yukisaki.config.Endpoints;
 import com.ashbill.yukisaki.config.YukisakiConfig;
-import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
@@ -268,12 +267,7 @@ public final class GameMenuStatus {
                     JsonObject next = new JsonObject();
                     if (active() && data.ping >= 0 && nowMs() - started < settings.probeTimeoutMs()) {
                         next.addProperty("ms", data.ping);
-                        if (data.players != null) {
-                            next.addProperty("players", data.players.online());
-                            JsonArray names = new JsonArray();
-                            data.players.sample().stream().limit(3).forEach(player -> names.add(player.getName()));
-                            next.add("names", names);
-                        }
+                        if (data.players != null) next.addProperty("players", data.players.online());
                     }
                     next.addProperty("sampledAt", System.currentTimeMillis());
                     snapshot = next;

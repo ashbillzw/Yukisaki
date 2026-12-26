@@ -53,6 +53,7 @@
     "create.ContraptionCollisionMixin",
     "create.ContraptionHandlerMixin",
     "create.FluidNetworkMixin",
+    "create.TrainMovementMixin",
     "create.TrainStatusMixin",
     "create.NavigationDebugAccessor",
     "create.NavigationDebugMixin",

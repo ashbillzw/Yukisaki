@@ -26,10 +26,18 @@ public final class WebsiteStatus {
     private static final Logger LOG = LogUtils.getLogger();
     private static final Gson GSON = new Gson();
     private static final long INTERVAL = TimeUnit.SECONDS.toNanos(5);
-    private record Snapshot(long sampledAt, boolean running, int onlinePlayers, float mspt, long totalLogins) {}
+
+    record Snapshot(long sampledAt, boolean running, int onlinePlayers, float mspt, long totalLogins,
+                    boolean whitelistEnabled, String whitelistReason) {
+        Snapshot {
+            if (!running) whitelistEnabled = false;
+            if (!whitelistEnabled || whitelistReason.isBlank()) whitelistReason = null;
+        }
+    }
 
     private final Path file;
     private long totalLogins;
+    private boolean lastWhitelist;
     private long lastSample = System.nanoTime() - INTERVAL;
     private CompletableFuture<Void> writing = CompletableFuture.completedFuture(null);
 
@@ -62,12 +70,16 @@ public final class WebsiteStatus {
     @SubscribeEvent
     public void tick(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !writing.isDone()) return;
-        long now = System.nanoTime();
-        if (now - lastSample < INTERVAL) return;
-        lastSample = now;
         MinecraftServer server = event.getServer();
+        var players = server.getPlayerList();
+        boolean enabled = players.isUsingWhitelist();
+        long now = System.nanoTime();
+        if (enabled == lastWhitelist && now - lastSample < INTERVAL) return;
+        lastSample = now;
+        lastWhitelist = enabled;
+        String reason = players instanceof WhitelistMessage.Source source ? source.yukisaki$whitelistReason() : "";
         var snapshot = new Snapshot(System.currentTimeMillis(), true, server.getPlayerCount(),
-                server.getAverageTickTime(), totalLogins);
+                server.getAverageTickTime(), totalLogins, enabled, reason);
         writing = CompletableFuture.runAsync(() -> write(snapshot));
     }
 
@@ -75,7 +87,7 @@ public final class WebsiteStatus {
     public void stop(ServerStoppedEvent event) {
         MinecraftForge.EVENT_BUS.unregister(this);
         writing.join();
-        write(new Snapshot(System.currentTimeMillis(), false, 0, 0, totalLogins));
+        write(new Snapshot(System.currentTimeMillis(), false, 0, 0, totalLogins, false, ""));
     }
 
     private void write(Snapshot snapshot) {

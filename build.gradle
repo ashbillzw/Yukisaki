@@ -163,9 +163,11 @@ def ruleTests = [
     cauldronPotionMixingTest: 'compat.cauldron.PotionMixingTest',
     gameMenuConfigTest: 'config.GameMenuConfigTest',
     whitelistMessageTest: 'mixin.vanilla.WhitelistMessageTest',
+    websiteStatusTest: 'server.WebsiteStatusTest',
     sponsorshipTest: 'sponsorship.SponsorshipTest',
     discIndexTest: 'disc.DiscIndexTest',
     worldTimeCommandsTest: 'time.WorldTimeCommandsTest',
+    trainMovementTest: 'schedule.TrainMovementTest',
     scheduleRuntimeTest: 'mixin.create.ScheduleRuntimeMixinTest'
 ]
 ruleTests.each { taskName, entryPoint ->
