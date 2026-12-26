@@ -21,7 +21,7 @@ public final class DiscIndexTest {
         Path dir = Files.createTempDirectory("disc-index");
         Path index = dir.resolve("library.json");
         Path previous = dir.resolve("library.previous.json");
-        String prefix = "https://example.invalid/discs/create-cn/";
+        String prefix = "https://example.invalid/discs/example-main/";
         String hash = "a".repeat(64);
         UUID owner = UUID.randomUUID();
         Path audio = dir.resolve(hash + ".mp3");
@@ -33,7 +33,7 @@ public final class DiscIndexTest {
                 var song = library.register("file", owner, hash, 10, 123);
                 check(plays(index) == 0, "New track should be saved immediately");
                 library.played(prefix + "b".repeat(64) + ".mp3");
-                library.played(song.url().replace("create-cn", "train-cn"));
+                library.played(song.url().replace("example-main", "other"));
                 library.flush();
                 check(Files.notExists(previous), "Unknown tracks should not trigger a save");
                 IntStream.range(0, 1000).parallel().forEach(i -> library.played(song.url()));

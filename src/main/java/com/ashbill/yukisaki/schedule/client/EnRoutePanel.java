@@ -5,19 +5,22 @@ import com.ashbill.yukisaki.schedule.EnRoute.Group;
 import com.ashbill.yukisaki.schedule.EnRoute.Trigger;
 import com.ashbill.yukisaki.schedule.DoorInstruction;
 import com.ashbill.yukisaki.schedule.PlayDiscInstruction;
+import com.simibubi.create.AllKeys;
 import com.simibubi.create.content.trains.schedule.Schedule;
 import com.simibubi.create.content.trains.schedule.ScheduleEntry;
 import com.simibubi.create.content.trains.schedule.destination.ScheduleInstruction;
 import com.simibubi.create.foundation.gui.AllGuiTextures;
 import com.simibubi.create.foundation.gui.AllIcons;
+import com.simibubi.create.foundation.gui.widget.ScrollInput;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 
@@ -26,6 +29,10 @@ public final class EnRoutePanel {
     private static final int ROWS = 4, ROW_HEIGHT = 20, WIDTH = 202;
     private static final int TEXT = 0xfff2f2ee, CYAN = 0xff9fe6d8, GOLD = 0xffffd586;
     private static final Component REMOVE = Component.translatable("create.gui.schedule.rmb_remove");
+
+    private static final List<Component> NUMBER_HINT = List.of(
+            Component.translatable("create.gui.scrollInput.scrollToModify").withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.ITALIC),
+            Component.literal("Shift ×10　Ctrl ×100").withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.ITALIC));
 
     private record Row(Group group, ScheduleInstruction action) {}
     private record Hit(int x, int y, int width, Component hint, Runnable left, Runnable right, ScheduleInstruction slot) {
@@ -42,6 +49,9 @@ public final class EnRoutePanel {
     private final List<Hit> hits = new ArrayList<>();
     private final List<Row> rows = new ArrayList<>();
     private int numberX, firstY;
+    // Keep Create's per-tick sound gate, but don't snap 3 + Shift to a multiple of 10.
+    private final ScrollInput amount = new ScrollInput(0, 0, 100, 18)
+            .withShiftStep(1).withStepFunction(s -> step(s.control, s.shift));
     private final BiConsumer<ScheduleInstruction, Consumer<Boolean>> edit;
     private final Runnable close;
     private final List<ScheduleInstruction> options = new ArrayList<>();
@@ -61,11 +71,11 @@ public final class EnRoutePanel {
         this.close = close;
     }
 
-    private static Component text(String key) {
+    static MutableComponent text(String key) {
         return Component.translatable("yukisaki.route." + key);
     }
 
-    private static Component name(ScheduleInstruction action) {
+    static Component name(ScheduleInstruction action) {
         var id = action.getId();
         return Component.translatable(id.getNamespace() + ".schedule.instruction." + id.getPath());
     }
@@ -138,7 +148,8 @@ public final class EnRoutePanel {
         int x = left + 22, y = top + 34;
         Component heading = text(addingTo != null ? "add_action" : "section");
         g.drawString(font, heading, left + 126 - font.width(heading) / 2, top + 20, 0x505050, false);
-        if (!addingCondition && addingTo == null && pendingRemoval == null && groups.size() < EnRoute.MAX_GROUPS) {
+        boolean overlay = addingTo == null && (addingCondition || pendingRemoval != null);
+        if (addingTo == null && !overlay && groups.size() < EnRoute.MAX_GROUPS) {
             Component add = Component.literal("+ ").append(text("add_condition"));
             int ax = left + 238 - font.width(add);
             g.drawString(font, add, ax, top + 20, 0x505050, false);
@@ -183,7 +194,14 @@ public final class EnRoutePanel {
                 scrollbar(g, x + WIDTH + 22, y + ROW_HEIGHT, ROWS - 1, count, previewOffset, 0xffff958c);
             else if (rows.size() > ROWS)
                 scrollbar(g, x + WIDTH + 22, y, ROWS, rows.size(), start, CYAN);
-            if (pendingRemoval != null) {
+            if (overlay) {
+                // Finish the rows first. Item models render at Z=150; keep overlays below tooltips (400).
+                g.flush();
+                g.pose().pushPose();
+                g.pose().translate(0, 0, 350);
+            }
+            if (addingCondition) renderDropdown(g, font, x, top + 18);
+            else if (pendingRemoval != null) {
                 hits.clear();
                 int ry = y + (target - start) * ROW_HEIGHT;
                 g.fill(left + 225, y, left + 243, y + 18, 0x91000000);
@@ -199,9 +217,12 @@ public final class EnRoutePanel {
                 button(g, x + 184, ry, AllIcons.I_DISABLE, null, this::back);
             }
         }
-        if (addingCondition) renderDropdown(g, font, x, top + 18);
         for (Hit hit : hits)
             if (hit.x != x - 19 && hit.contains(mx, my)) g.fill(hit.x, hit.y, hit.x + hit.width, hit.y + 18, 0x36ffffff);
+        if (overlay) {
+            g.flush();
+            g.pose().popPose();
+        }
     }
 
     private static void scrollbar(GuiGraphics g, int x, int y, int visible, int total, int pos, int color) {
@@ -232,8 +253,8 @@ public final class EnRoutePanel {
         if (hot || pendingRemoval == row.group) {
             int left = x + 19;
             if (group) g.fill(left, y, left + 3, y + 18, 0xffff958c);
-            g.fill(left + (group ? 0 : 8), y, left + WIDTH, y + 18, 0x37ef5d51);
-        } else if (pendingRemoval != null) g.fill(x, y, x + 19 + WIDTH, y + 18, 0x70000000);
+            g.fill(left + (group ? 0 : 8), y, left + WIDTH, y + 18, 300, 0x37ef5d51);
+        } else if (pendingRemoval != null) g.fill(x, y, x + 19 + WIDTH, y + 18, 300, 0x70000000);
     }
 
     private void button(GuiGraphics g, int x, int y, AllIcons icon, Component hint, Runnable click) {
@@ -293,9 +314,26 @@ public final class EnRoutePanel {
             button(g, x + WIDTH - 18, y, AllIcons.I_ADD, text("add_action"), () -> chooseAction(group));
     }
 
+    public void tick() {
+        amount.tick();
+    }
+
+    private static int step(boolean control, boolean shift) {
+        return control ? 100 : shift ? 10 : 1;
+    }
+
     private static void change(Group group, int direction) {
-        int multiplier = Screen.hasControlDown() ? 100 : Screen.hasShiftDown() ? 10 : 1;
-        group.value = Mth.clamp(group.value + direction * multiplier, 0, group.trigger.max);
+        int step = step(AllKeys.ctrlDown(), AllKeys.shiftDown());
+        group.value = Mth.clamp(group.value + direction * step, 0, group.trigger.max);
+    }
+
+    private Group numberAt(int x, int y) {
+        if (hits.isEmpty() || addingTo != null || addingCondition || pendingRemoval != null) return null;
+        int row = first + Math.floorDiv(y - firstY, ROW_HEIGHT);
+        if (x < numberX || x >= numberX + 100 || row < first || row >= Math.min(rows.size(), first + ROWS))
+            return null;
+        Row item = rows.get(row);
+        return item.action == null ? item.group : null;
     }
 
     private void actionRow(GuiGraphics g, Font font, int x, int y, Group group, ScheduleInstruction step) {
@@ -305,8 +343,9 @@ public final class EnRoutePanel {
         var summary = step.getSummary();
         boolean disc = step instanceof PlayDiscInstruction;
         ItemStack stack = disc ? step.getItem(0) : summary.getFirst();
-        Component label = step instanceof DoorInstruction
-                && !step.getId().equals(DoorInstruction.MODE) ? Component.empty() : name(step);
+        Component label = name(step);
+        if (disc && stack.isEmpty()) label = summary.getSecond();
+        if (step instanceof DoorInstruction && !step.getId().equals(DoorInstruction.MODE)) label = Component.empty();
         int end = x + WIDTH - (disc ? 23 : 4);
         int start = x + (disc ? 13 : 32);
         int maxLabel = Math.min(84, font.width(label));
@@ -338,6 +377,10 @@ public final class EnRoutePanel {
     }
 
     public void action(GuiGraphics g, Font font, int mx, int my, int click, ItemStack cursor) {
+        if (g != null && cursor.isEmpty() && numberAt(mx, my) != null) {
+            g.renderComponentTooltip(font, NUMBER_HINT, mx, my);
+            return;
+        }
         for (Hit hit : hits) {
             if (!hit.contains(mx, my)) continue;
             if (g != null) {
@@ -368,12 +411,12 @@ public final class EnRoutePanel {
             if (max > 0) previewOffset = Mth.clamp(previewOffset - direction, 0, max);
             return;
         }
-        int row = first + Math.floorDiv(y - firstY, ROW_HEIGHT);
-        if (x >= numberX && x < numberX + 100 && row >= first && row < Math.min(rows.size(), first + ROWS)
-                && rows.get(row).action == null) {
-            change(rows.get(row).group, direction);
-        } else {
+        Group group = numberAt(x, y);
+        if (group == null) {
             scrollTo(first - direction);
+            return;
         }
+        amount.withRange(0, group.trigger.max + 1).setState(group.value);
+        if (amount.mouseScrolled(x, y, delta)) group.value = amount.getState();
     }
 }

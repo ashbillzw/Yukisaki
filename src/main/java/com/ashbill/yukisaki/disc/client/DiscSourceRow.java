@@ -22,7 +22,7 @@ public final class DiscSourceRow {
 
     private DiscSourceRow() {}
 
-    static boolean accepts(Path path) {
+    public static boolean accepts(Path path) {
         String name = path.getFileName().toString().toLowerCase(java.util.Locale.ROOT);
         for (String glob : TYPES) if (name.endsWith(glob.substring(1))) return true;
         return false;

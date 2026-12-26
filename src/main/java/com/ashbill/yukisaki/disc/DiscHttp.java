@@ -1,5 +1,7 @@
 package com.ashbill.yukisaki.disc;
 
+import com.ashbill.yukisaki.config.Endpoints;
+
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
@@ -34,7 +36,7 @@ final class DiscHttp implements AutoCloseable {
     private final ExecutorService threads = DiscLibrary.executor("Disc upload", 4);
 
     DiscHttp(int port, String serverId, Path localTracks, Path staging, Receiver receiver) throws IOException {
-        uploadPath = "/api/discs/v1/upload?server=" + serverId;
+        uploadPath = Endpoints.uploadPath(serverId);
         this.staging = staging;
         this.receiver = receiver;
         http = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 16);

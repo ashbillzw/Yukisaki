@@ -11,7 +11,21 @@ Yukisaki 是一个面向 Minecraft 1.20.1 铁路服务器的 Forge 模组，前�
 - 播放唱片需要 Net Music。旧测试版的礼盒、信封和自定义时刻表动作不支持迁移。
 - 主配置优先读取 `config/yukisaki/yukisaki.json`，其次为 `config/trainresync/trainresync.json` 和 `config/trainresync.json`。外卖和制盘服务配置按文件查找，音色偏好保存在 `config/yukisaki/disc-voice.properties`。
 - 地图使用 `yukisaki-map-client.toml`，货币显示沿用 `trainresync-currency-client.toml`。已有外卖订单、担保和邮费记录沿用原存档键。
-- 服务器教程书和部分 KubeJS 标签沿用旧命名空间。
+- 从 `1.6.0.fi` 起，服务器教程书的 ID 为 `yukisaki:server_guide`。旧测试服的教程书不会自动转换，已放行的玩家可用 `/教程` 补领。部分 KubeJS 标签仍沿用 `trainresync` 命名空间。
+
+## 可选网络配置
+
+裸装不提供菜单网站、测速节点或上传目标。客户端从 `config/yukisaki/endpoints.json` 读取以下配置，缺文件时沿用 `config/trainresync/endpoints.json`。示例域名仅作演示。
+
+```json
+{
+  "webBaseUrl": "https://web.example.invalid",
+  "addresses": {"west": "play.example.invalid:25565"},
+  "discServers": ["primary"]
+}
+```
+
+`addresses` 的键与菜单节点对应。启动参数 `-Dniijima.webBaseUrl` 可覆盖 HTTPS 根地址，不接受子路径、凭据、查询或片段。上传只接受 `discServers` 中的服务器 ID。服务端另配 `disc-burner.json` 的 `serverId` 和播放地址，旧唱片保留原链接。双服共享担保时，两端的 `playerSponsorship.ranksSource` 必须与主服快照的 `source` 一致。
 
 ## 从源码构建
 
@@ -33,7 +47,7 @@ Gradle 在配置时按 [依赖清单](gradle/mods.lock) 校验 SHA-256。先查�
 
 ## Create 6 列车地图回移
 
-在 Create 0.5.1.j 上为 FTB Chunks 和 Xaero 全屏地图显示轨道、车站与列车。客户端与服务端都装有支持该协议的 Yukisaki 时才同步列车位置。旧存档没有地图车色，沿用上游默认色。图层开关和主题保存在 `config/trainresync-map-client.toml`。
+在 Create 0.5.1.j 上为 FTB Chunks 和 Xaero 全屏地图显示轨道、车站与列车。客户端与服务端都装有支持该协议的 Yukisaki 时才同步列车位置。旧存档没有地图车色，沿用上游默认色。图层开关和主题保存在 `config/yukisaki-map-client.toml`。
 
 构建从 Xaero 原包读取嵌套的 XaeroLib，不将地图模组打入成品。上游版本和许可见 [Create-trainmap-sources](src/main/resources/META-INF/licenses/Create-trainmap-sources.txt)。
 

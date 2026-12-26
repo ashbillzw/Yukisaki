@@ -1,9 +1,11 @@
 package com.ashbill.yukisaki.mail;
 
 import static com.ashbill.yukisaki.currency.CoinPlan.*;
+import io.netty.buffer.Unpooled;
 import java.time.LocalDate;
 import java.util.Set;
 import java.util.UUID;
+import net.minecraft.network.FriendlyByteBuf;
 import static com.ashbill.yukisaki.mail.Postage.*;
 
 public final class PostageTest {
@@ -11,7 +13,33 @@ public final class PostageTest {
         if (!value) throw new AssertionError();
     }
 
+    private static void receipt(Result result, Source source, int total, int sent, int paid) {
+        var reply = new MailChannel.Reply(UUID.randomUUID(), result, UUID.randomUUID(), source, total, sent, paid);
+        var buf = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            reply.write(buf);
+            buf.writeByte(42); // A following field must survive even when the payment is zero.
+            check(reply.equals(MailChannel.Reply.read(buf)) && buf.readByte() == 42);
+            if (paid == 0) {
+                buf.setIndex(0, buf.writerIndex() - 2); // Remove both the marker and the zero.
+                try {
+                    MailChannel.Reply.read(buf);
+                    throw new AssertionError("Missing payment accepted");
+                } catch (IndexOutOfBoundsException expected) {
+                    check(!buf.isReadable());
+                }
+            }
+        } finally {
+            buf.release();
+        }
+    }
+
     public static void main(String[] args) {
+        receipt(Result.QUOTE, Source.ACCOUNT, 2, 0, 0);
+        receipt(Result.FAILED, Source.CASH, 2, 0, 0);
+        receipt(Result.SENT, Source.CASH, 1, 1, 32);
+        receipt(Result.PARTIAL, Source.ACCOUNT, 3, 2, 512);
+
         Letter direct = new Letter("Player", "标题", "正文");
         Letter online = new Letter("@p", "标题", "正文");
         Letter global = new Letter("@a", "标题", "正文");

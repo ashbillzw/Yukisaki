@@ -4,6 +4,7 @@ import com.ashbill.yukisaki.schedule.EnRoute;
 import com.ashbill.yukisaki.schedule.TrainDoors;
 import com.ashbill.yukisaki.schedule.DoorInstruction;
 import com.ashbill.yukisaki.schedule.PlayDiscInstruction;
+import com.ashbill.yukisaki.schedule.music.TrainDiscPacket;
 import com.simibubi.create.content.trains.entity.Train;
 import com.simibubi.create.content.trains.graph.DiscoveredPath;
 import com.simibubi.create.content.trains.schedule.Schedule;
@@ -141,6 +142,11 @@ public abstract class EnRouteRuntimeMixin implements TrainDoors.Access {
         if (yukisaki$atStop < 0) return;
         if (train.currentStation == null) yukisaki$atStop = -1;
         else yukisaki$trigger(++yukisaki$atStop, 0, true);
+    }
+
+    @Inject(method = {"discardSchedule", "setSchedule"}, at = @At("HEAD"))
+    private void yukisaki$stopOldDisc(CallbackInfo ci) {
+        if (schedule != null) TrainDiscPacket.stop(train);
     }
 
     // Navigation can be interrupted and replanned without starting a new leg. Only clear on arrival

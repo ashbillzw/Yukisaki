@@ -74,8 +74,6 @@ public final class EnRoute {
         }
 
         static Trigger read(CompoundTag item) {
-            if (!item.contains("Trigger"))
-                return item.getBoolean("Distance") ? APPROACH_DISTANCE : DEPART_TIME;
             for (Trigger t : values())
                 if (t.name().equals(item.getString("Trigger"))) return t;
             return null;
@@ -128,13 +126,8 @@ public final class EnRoute {
         for (Group group : groups) {
             if (group.trigger == Trigger.ARRIVE && !entry.instruction.supportsConditions()) continue;
             CompoundTag item = new CompoundTag();
-            // Preserve the original wire format for the two existing triggers. Older builds
-            // skip unknown triggers (Value=0) instead of playing them as departure timers.
-            if (group.trigger == Trigger.DEPART_TIME || group.trigger == Trigger.APPROACH_DISTANCE)
-                item.putBoolean("Distance", group.trigger == Trigger.APPROACH_DISTANCE);
-            else
-                item.putString("Trigger", group.trigger.name());
-            item.putInt(item.contains("Trigger") ? "Threshold" : "Value", group.value);
+            item.putString("Trigger", group.trigger.name());
+            item.putInt("Threshold", group.value);
             ListTag actions = new ListTag();
             for (ScheduleInstruction action : group.actions)
                 if (eligible(action)) actions.add(action.write());
@@ -150,10 +143,9 @@ public final class EnRoute {
         for (int i = 0; i < Math.min(encoded.size(), MAX_GROUPS); i++) {
             CompoundTag item = encoded.getCompound(i);
             Trigger trigger = Trigger.read(item);
-            String key = item.contains("Trigger") ? "Threshold" : "Value";
-            int value = item.getInt(key);
+            int value = item.getInt("Threshold");
             if (trigger == null || (trigger == Trigger.ARRIVE && !entry.instruction.supportsConditions())
-                    || !item.contains(key, Tag.TAG_INT) || value < 0 || value > trigger.max) continue;
+                    || !item.contains("Threshold", Tag.TAG_INT) || value < 0 || value > trigger.max) continue;
             Group group = new Group(trigger, value);
             ListTag actions = item.getList("Actions", Tag.TAG_COMPOUND);
             for (int j = 0; j < Math.min(actions.size(), MAX_ACTIONS); j++) {
@@ -178,8 +170,8 @@ public final class EnRoute {
                     && data.getList("Frequency", Tag.TAG_COMPOUND).size() == 2;
             case "yukisaki:door_mode" -> data.getInt("Mode") >= 0 && data.getInt("Mode") < 4;
             case "yukisaki:open_doors", "yukisaki:close_doors" ->
-                    data.getInt("Side") >= 0 && data.getInt("Side") < 3 && data.getInt("First") >= 0
-                    && data.getInt("First") <= 256 && data.getInt("Last") >= 0 && data.getInt("Last") <= 256;
+                    DoorInstruction.side(data) != null && data.getInt("First") >= 1
+                    && data.getInt("First") <= 256 && data.getInt("Last") >= 1 && data.getInt("Last") <= 256;
             default -> true;
         };
     }

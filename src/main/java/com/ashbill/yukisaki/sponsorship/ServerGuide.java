@@ -19,9 +19,9 @@ import net.minecraftforge.network.simple.SimpleChannel;
 import vazkii.patchouli.api.PatchouliAPI;
 
 public final class ServerGuide {
-    public static final ResourceLocation BOOK = new ResourceLocation("trainresync", "server_guide");
-    private static final ResourceLocation JOIN = new ResourceLocation("trainresync", "joining");
-    private static final ResourceLocation SHOP = new ResourceLocation("trainresync", "shop");
+    public static final ResourceLocation BOOK = new ResourceLocation("yukisaki", "server_guide");
+    private static final ResourceLocation JOIN = new ResourceLocation("yukisaki", "joining");
+    private static final ResourceLocation SHOP = new ResourceLocation("yukisaki", "shop");
     private static final String SEEN = "yukisaki:guide_seen";
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(BOOK, () -> "1",
             NetworkRegistry.acceptMissingOr("1"), NetworkRegistry.acceptMissingOr("1"));

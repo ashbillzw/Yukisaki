@@ -21,18 +21,19 @@ import net.minecraftforge.server.ServerLifecycleHooks;
 
 public record TrainDiscPacket(UUID trainId, String url, String name, int seconds) {
     static final int RANGE = 64; // NetMusicSound's volume of 4 with a 16-block attenuation radius.
-    private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
-            new ResourceLocation("yukisaki", "train_disc"), () -> "1",
-            NetworkRegistry.acceptMissingOr("1"), NetworkRegistry.acceptMissingOr("1"));
+    private static SimpleChannel channel;
     private record Cue(int tick, String url) {}
     private static final Map<Train, Cue> latest = new WeakHashMap<>();
 
     public static void register() {
-        CHANNEL.messageBuilder(TrainDiscPacket.class, 0, NetworkDirection.PLAY_TO_CLIENT)
+        channel = NetworkRegistry.newSimpleChannel(new ResourceLocation("yukisaki", "train_disc"), () -> "1",
+                NetworkRegistry.acceptMissingOr("1"), NetworkRegistry.acceptMissingOr("1"));
+        channel.messageBuilder(TrainDiscPacket.class, 0, NetworkDirection.PLAY_TO_CLIENT)
                 .encoder(TrainDiscPacket::write)
                 .decoder(b -> new TrainDiscPacket(b.readUUID(), b.readUtf(), b.readUtf(), b.readVarInt()))
                 .consumerMainThread((packet, ctx) -> {
-                    if (networkTrack(packet.url)) TrainDiscSound.play(packet);
+                    if (packet.url.isEmpty()) TrainDiscSound.stop(packet.trainId);
+                    else if (networkTrack(packet.url)) TrainDiscSound.play(packet);
                 }).add();
     }
 
@@ -68,6 +69,11 @@ public record TrainDiscPacket(UUID trainId, String url, String name, int seconds
         }, server);
     }
 
+    public static void stop(Train train) {
+        // Also invalidate any resolver still in flight. An empty URL is reserved for stop.
+        if (latest.remove(train) != null) new TrainDiscPacket(train.id, "", "", 0).send(train);
+    }
+
     private void send(Train train) {
         var sent = new HashSet<ServerPlayer>();
         for (var carriage : train.carriages) {
@@ -77,10 +83,10 @@ public record TrainDiscPacket(UUID trainId, String url, String name, int seconds
                 for (var player : level.players()) {
                     if (!bounds.contains(player.position()) || sent.contains(player)) continue;
                     var connection = player.connection.connection;
-                    if (connection.isMemoryConnection() || CHANNEL.isRemotePresent(connection)) {
-                        if (sent.isEmpty()) com.ashbill.yukisaki.disc.DiscBurner.played(url);
+                    if (connection.isMemoryConnection() || channel.isRemotePresent(connection)) {
+                        if (sent.isEmpty() && !url.isEmpty()) com.ashbill.yukisaki.disc.DiscBurner.played(url);
                         sent.add(player);
-                        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), this);
+                        channel.send(PacketDistributor.PLAYER.with(() -> player), this);
                     }
                 }
             });

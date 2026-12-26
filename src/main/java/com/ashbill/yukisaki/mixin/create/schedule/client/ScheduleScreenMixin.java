@@ -2,6 +2,7 @@ package com.ashbill.yukisaki.mixin.create.schedule.client;
 
 import com.ashbill.yukisaki.schedule.EnRoute;
 import com.ashbill.yukisaki.schedule.client.EnRoutePanel;
+import com.ashbill.yukisaki.schedule.client.EnRouteStrip;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.simibubi.create.content.trains.schedule.IScheduleInput;
 import com.simibubi.create.content.trains.schedule.ScheduleEntry;
@@ -55,22 +56,25 @@ public abstract class ScheduleScreenMixin extends AbstractSimiContainerScreen<Sc
     @ModifyConstant(method = {"renderScheduleEntry", "action"}, constant = {
             @Constant(intValue = 24, ordinal = 0), @Constant(intValue = 4, ordinal = 0)}, require = 4)
     private int yukisaki$cardHeight(int height, @Local ScheduleEntry entry) {
-        return EnRoute.supports(entry.instruction) ? height + 18 : height;
+        return height + EnRouteStrip.height(entry);
     }
 
     @ModifyConstant(method = {"m_6050_", "mouseScrolled"}, constant = @Constant(intValue = 46), require = 2)
     private int yukisaki$scrollHeight(int height, @Local ScheduleEntry entry) {
-        return EnRoute.supports(entry.instruction) ? height + 18 : height;
+        return height + EnRouteStrip.height(entry);
     }
 
     @Inject(method = "renderScheduleEntry", at = @At("RETURN"))
     private void yukisaki$routeStrip(GuiGraphics g, ScheduleEntry entry, int y, int mx, int my, float partial,
                                         CallbackInfoReturnable<Integer> cir) {
         if (!EnRoute.supports(entry.instruction)) return;
-        int count = EnRoute.groups(entry).size();
-        Component label = Component.translatable("yukisaki.route.section")
-                .append(count == 0 ? "  +" : "  (" + count + ")");
-        renderInput(g, Pair.of(ItemStack.EMPTY, label), leftPos + 51, topPos + y + cir.getReturnValue() - 21, false, 148);
+        var groups = EnRoute.groups(entry);
+        int count = EnRouteStrip.count(groups);
+        int x = leftPos + 51, top = topPos + y + cir.getReturnValue() - EnRouteStrip.height(count) - 3;
+        Component label = count == 0 ? Component.translatable("yukisaki.route.section").append("  +") : Component.empty();
+        renderInput(g, Pair.of(ItemStack.EMPTY, label), x, top, false, 148);
+        if (count > 1) renderInput(g, Pair.of(ItemStack.EMPTY, Component.empty()), x, top + 18, false, 148);
+        EnRouteStrip.render(g, font, groups, x, top, count);
     }
 
     @Inject(method = "action", cancellable = true, at = @At(value = "INVOKE",
@@ -78,7 +82,11 @@ public abstract class ScheduleScreenMixin extends AbstractSimiContainerScreen<Sc
     private void yukisaki$openPanel(GuiGraphics g, double mx, double my, int click, CallbackInfoReturnable<Boolean> cir,
                                        @Local ScheduleEntry entry, @Local(index = 10) int x, @Local(index = 11) int y,
                                        @Local(index = 16) int height) {
-        if (!EnRoute.supports(entry.instruction) || x < 23 || x >= 176 || y < height - 21 || y >= height - 5) return;
+        int strip = EnRouteStrip.height(entry);
+        if (strip == 0 || x < 23 || x >= 176 || y < height - strip - 3 || y >= height - 5) return;
+        if (my >= topPos + 189) return;
+        if (g != null && !EnRoute.groups(entry).isEmpty())
+            g.renderComponentTooltip(font, EnRouteStrip.tooltip(EnRoute.groups(entry)), (int) mx, (int) my);
         if (click == 0) {
             yukisaki$panel = new EnRoutePanel(entry, this::yukisaki$edit, this::yukisaki$close);
             yukisaki$enterPanel();
@@ -174,6 +182,11 @@ public abstract class ScheduleScreenMixin extends AbstractSimiContainerScreen<Sc
         if (yukisaki$handledButton != button + 1) return super.mouseReleased(x, y, button);
         yukisaki$handledButton = 0;
         return true;
+    }
+
+    @Inject(method = {"m_181908_", "containerTick"}, at = @At("TAIL"))
+    private void yukisaki$tickPanel(CallbackInfo ci) {
+        if (yukisaki$panelActive()) yukisaki$panel.tick();
     }
 
     @Inject(method = {"m_6050_", "mouseScrolled"}, at = @At("HEAD"), cancellable = true)

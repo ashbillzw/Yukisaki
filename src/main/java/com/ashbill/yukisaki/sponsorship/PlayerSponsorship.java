@@ -45,13 +45,13 @@ public final class PlayerSponsorship {
     private PlayerSponsorship(YukisakiConfig.Sponsorship cfg, MinecraftServer server) {
         secondary = cfg.secondary();
         prepared = cfg.ranksFile() == null ? null : SponsorshipTime.prepare(server);
-        file = cfg.ranksFile() == null ? null : new RankFile(cfg.ranksFile());
+        file = cfg.ranksFile() == null ? null : new RankFile(cfg.ranksFile(), cfg.ranksSource());
     }
 
     @SubscribeEvent
     public static void start(ServerAboutToStartEvent event) {
         try {
-            var cfg = YukisakiConfig.load(YukisakiConfig.file(FMLPaths.CONFIGDIR.get(), "yukisaki.json")).sponsorship();
+            var cfg = YukisakiConfig.load(YukisakiConfig.mainFile(FMLPaths.CONFIGDIR.get())).sponsorship();
             if (cfg.enabled()) servers.put(event.getServer(), new PlayerSponsorship(cfg, event.getServer()));
         } catch (IOException error) {
             if (event.getServer().isDedicatedServer())

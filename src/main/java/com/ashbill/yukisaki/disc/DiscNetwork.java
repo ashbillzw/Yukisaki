@@ -1,7 +1,6 @@
 package com.ashbill.yukisaki.disc;
 
 import com.ashbill.yukisaki.disc.client.DiscClient;
-import net.minecraft.network.Connection;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -12,23 +11,14 @@ import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 public final class DiscNetwork {
-    private static final SimpleChannel CHANNEL = NetworkRegistry.ChannelBuilder
-            .named(new ResourceLocation("yukisaki", "disc_burner")).networkProtocolVersion(() -> "1")
-            .clientAcceptedVersions(NetworkRegistry.acceptMissingOr("1"))
-            .serverAcceptedVersions(NetworkRegistry.acceptMissingOr("1")).simpleChannel();
-
-    // Separate optional channel: older clients keep using the configured default.
-    private static final SimpleChannel VOICES = NetworkRegistry.newSimpleChannel(
-            new ResourceLocation("yukisaki", "disc_voices"), () -> "1",
-            NetworkRegistry.acceptMissingOr("1"), NetworkRegistry.acceptMissingOr("1"));
-
-    public static boolean supportsVoices(Connection connection) {
-        return connection.isMemoryConnection() || VOICES.isRemotePresent(connection);
-    }
+    private static final String PROTOCOL = "2";
+    private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
+            new ResourceLocation("yukisaki", "disc_burner"), () -> PROTOCOL,
+            NetworkRegistry.acceptMissingOr(PROTOCOL), NetworkRegistry.acceptMissingOr(PROTOCOL));
 
     record Choices(int menu, VoiceCatalog catalog) {
         void send(ServerPlayer player) {
-            VOICES.send(PacketDistributor.PLAYER.with(() -> player), this);
+            CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), this);
         }
     }
 
@@ -37,11 +27,11 @@ public final class DiscNetwork {
         void write(FriendlyByteBuf buf) {
             buf.writeVarInt(menu).writeVarInt(id).writeEnum(action).writeUtf(text).writeUtf(title)
                     .writeBoolean(readOnly);
-            if (!voice.isEmpty()) buf.writeUtf(voice, 64);
+            buf.writeUtf(voice, 64);
         }
         static Request read(FriendlyByteBuf buf) {
             return new Request(buf.readVarInt(), buf.readVarInt(), buf.readEnum(Action.class),
-                    buf.readUtf(800), buf.readUtf(256), buf.readBoolean(), buf.isReadable() ? buf.readUtf(64) : "");
+                    buf.readUtf(800), buf.readUtf(256), buf.readBoolean(), buf.readUtf(64));
         }
         public void send() { CHANNEL.sendToServer(this); }
     }
@@ -66,7 +56,7 @@ public final class DiscNetwork {
         CHANNEL.messageBuilder(Reply.class, 1, NetworkDirection.PLAY_TO_CLIENT)
                 .encoder(Reply::write).decoder(Reply::read)
                 .consumerMainThread((msg, ctx) -> DiscClient.receive(msg)).add();
-        VOICES.messageBuilder(Choices.class, 0, NetworkDirection.PLAY_TO_CLIENT)
+        CHANNEL.messageBuilder(Choices.class, 2, NetworkDirection.PLAY_TO_CLIENT)
                 .encoder((msg, buf) -> buf.writeVarInt(msg.menu).writeUtf(msg.catalog.json()))
                 .decoder(buf -> new Choices(buf.readVarInt(), VoiceCatalog.parse(buf.readUtf())))
                 .consumerMainThread((msg, ctx) -> DiscClient.voices(msg.menu, msg.catalog)).add();

@@ -10,16 +10,18 @@ import java.nio.file.Path;
 
 public record YukisakiConfig(boolean railwayDataProtection, String railwayTempArchive, Sponsorship sponsorship,
                                boolean meituan, boolean tabPerformance, GameMenu gameMenu, String maintenanceReason) {
+    private static final String MAIN_FILE = "yukisaki.json";
+
     public record GameMenu(int probeIntervalMs, int probeTimeoutMs, int inactiveTimeoutMs) {
         public static final GameMenu DEFAULT = new GameMenu(1000, 5000, 2500);
     }
 
-    public record Sponsorship(boolean enabled, boolean secondary, Path ranksFile) {
-        private static final Sponsorship OFF = new Sponsorship(false, false, null);
+    public record Sponsorship(boolean enabled, boolean secondary, Path ranksFile, String ranksSource) {
+        private static final Sponsorship OFF = new Sponsorship(false, false, null, null);
 
         private static Sponsorship parse(JsonElement value) throws IOException {
             if (value == null || value.isJsonPrimitive() && value.getAsJsonPrimitive().isBoolean())
-                return YukisakiConfig.enabled(value) ? new Sponsorship(true, false, null) : OFF;
+                return YukisakiConfig.enabled(value) ? new Sponsorship(true, false, null, null) : OFF;
             if (!value.isJsonObject()) throw new IOException("Invalid playerSponsorship");
             var object = value.getAsJsonObject();
             var mode = object.get("mode");
@@ -31,7 +33,11 @@ public record YukisakiConfig(boolean railwayDataProtection, String railwayTempAr
             if (file == null || !file.isJsonPrimitive() || !file.getAsJsonPrimitive().isString()
                     || !Path.of(file.getAsString()).isAbsolute())
                 throw new IOException("Expected absolute sponsorship ranksFile");
-            return new Sponsorship(true, role.equals("secondary"), Path.of(file.getAsString()));
+            var source = object.get("ranksSource");
+            if (source == null || !source.isJsonPrimitive() || !source.getAsJsonPrimitive().isString()
+                    || !Endpoints.validId(source.getAsString()))
+                throw new IOException("Expected sponsorship ranksSource");
+            return new Sponsorship(true, role.equals("secondary"), Path.of(file.getAsString()), source.getAsString());
         }
     }
 
@@ -62,6 +68,10 @@ public record YukisakiConfig(boolean railwayDataProtection, String railwayTempAr
                 milliseconds(object, "inactiveTimeoutMs", GameMenu.DEFAULT.inactiveTimeoutMs()));
     }
 
+    public static Path mainFile(Path configDirectory) {
+        return file(configDirectory, MAIN_FILE);
+    }
+
     /** Select each configuration independently, so existing single-file installations still work. */
     public static Path file(Path configDirectory, String filename) {
         Path selected = setting(configDirectory, filename);
@@ -73,7 +83,7 @@ public record YukisakiConfig(boolean railwayDataProtection, String railwayTempAr
     public static Path setting(Path configDirectory, String filename) {
         Path current = configDirectory.resolve("yukisaki").resolve(filename);
         if (!Files.notExists(current)) return current;
-        String oldName = filename.equals("yukisaki.json") ? "trainresync.json" : filename;
+        String oldName = filename.equals(MAIN_FILE) ? "trainresync.json" : filename;
         Path legacy = configDirectory.resolve("trainresync").resolve(oldName);
         return Files.notExists(legacy) ? current : legacy;
     }

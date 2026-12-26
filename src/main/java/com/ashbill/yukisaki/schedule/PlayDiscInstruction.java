@@ -30,9 +30,10 @@ public final class PlayDiscInstruction extends ScheduleInstruction {
     @Override
     public Pair<ItemStack, Component> getSummary() {
         SongInfo song = song();
-        return Pair.of(new ItemStack(InitItems.MUSIC_CD.get()), song == null || song.songName.isBlank()
-                ? Component.translatable("yukisaki.schedule.instruction.play_disc")
-                : Component.literal(song.songName));
+        Component title = song == null ? Component.translatable("yukisaki.schedule.play_disc.stop")
+                : song.songName.isBlank() ? Component.translatable("yukisaki.schedule.instruction.play_disc")
+                : Component.literal(song.songName);
+        return Pair.of(new ItemStack(InitItems.MUSIC_CD.get()), title);
     }
 
     @Override
@@ -68,6 +69,7 @@ public final class PlayDiscInstruction extends ScheduleInstruction {
 
     public void play(Train train) {
         SongInfo song = song();
-        if (song != null) TrainDiscPacket.request(train, song);
+        if (song == null) TrainDiscPacket.stop(train);
+        else TrainDiscPacket.request(train, song);
     }
 }

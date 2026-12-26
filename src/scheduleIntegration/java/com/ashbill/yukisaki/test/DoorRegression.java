@@ -6,6 +6,7 @@ import com.ashbill.yukisaki.schedule.EnRoute.Group;
 import com.ashbill.yukisaki.schedule.EnRoute.Trigger;
 import com.ashbill.yukisaki.schedule.PlayDiscInstruction;
 import com.ashbill.yukisaki.schedule.TrainDoors;
+import com.ashbill.yukisaki.schedule.TrainDoors.Side;
 import com.simibubi.create.content.trains.entity.Train;
 import com.simibubi.create.content.trains.schedule.Schedule;
 import com.simibubi.create.content.trains.schedule.ScheduleEntry;
@@ -18,6 +19,8 @@ import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.world.phys.Vec3;
 
 final class DoorRegression {
     static void run() {
@@ -42,10 +45,11 @@ final class DoorRegression {
         if (!ScheduleEntry.fromTag(savedDisc).write().equals(savedDisc))
             throw new AssertionError("Lost disc metadata");
         var doors = new TrainDoors();
+        compass();
         for (int mode = 0; mode < 4; mode++) {
             doors.mode = mode;
             for (boolean a : List.of(true, false)) {
-                doors.request(4, 1, 3, TrainDoors.LEFT, a, false);
+                doors.request(4, 1, 3, Side.LEFT, a, false, i -> Vec3.ZERO);
                 for (boolean b : List.of(true, false)) {
                     boolean expected = switch (mode) {
                         case 1 -> a && b;
@@ -59,20 +63,37 @@ final class DoorRegression {
             }
         }
         doors.mode = 2;
-        doors.request(4, 1, 1, TrainDoors.LEFT, true, false);
+        doors.request(4, 1, 1, Side.LEFT, true, false, i -> Vec3.ZERO);
         var tag = new CompoundTag();
         doors.write(tag);
-        doors.request(4, 0, 0, 3, false, false);
+        doors.request(4, 1, 4, Side.BOTH, false, false, i -> Vec3.ZERO);
         doors.read(tag);
-        doors.request(4, 1, 1, TrainDoors.LEFT, true, true);
+        doors.request(4, 1, 1, Side.LEFT, true, true, i -> Vec3.ZERO);
         if (!doors.opens(false, 0, Direction.EAST, Direction.SOUTH)
                 || !doors.opens(false, 3, Direction.EAST, Direction.NORTH)
                 || doors.opens(false, 1, Direction.EAST, Direction.NORTH))
             throw new AssertionError("Lost physical side across reversal");
-        doors.request(4, 4, 4, TrainDoors.RIGHT, false, true);
+        doors.request(4, 4, 4, Side.RIGHT, false, true, i -> Vec3.ZERO);
         if (doors.opens(false, 0, Direction.EAST, Direction.SOUTH)) throw new AssertionError("Reverse close");
 
+        var destination = new ScheduleEntry();
+        destination.instruction = new DestinationInstruction();
         for (Trigger t : Trigger.values()) {
+            var group = new Group(t, t.initial);
+            group.actions.add(mode(1));
+            EnRoute.groups(destination).add(group);
+            var savedGroup = destination.write();
+            var data = savedGroup.getList("YukisakiEnRoute", Tag.TAG_COMPOUND).getCompound(0);
+            if (!t.name().equals(data.getString("Trigger")) || !data.contains("Threshold", Tag.TAG_INT)
+                    || data.getInt("Threshold") != t.initial || data.contains("Value") || data.contains("Distance")
+                    || !ScheduleEntry.fromTag(savedGroup).write().equals(savedGroup))
+                throw new AssertionError("Trigger round trip: " + t);
+            data.remove("Trigger");
+            data.putInt("Value", 1);
+            if (!EnRoute.groups(ScheduleEntry.fromTag(savedGroup)).isEmpty())
+                throw new AssertionError("Missing trigger became a departure timer");
+            EnRoute.groups(destination).clear();
+
             int v = switch (t) {
                 case ARRIVE, DEPART_TIME -> 1;
                 case DEPART_PERCENT, APPROACH_PERCENT -> 50;
@@ -146,6 +167,69 @@ final class DoorRegression {
                 || access.yukisaki$doors().mode != 2) throw new AssertionError("Stop timer leaked");
         runtime.setSchedule(Schedule.fromTag(plain), false);
         if (access.yukisaki$doors().mode != 0) throw new AssertionError("New schedule inherited mode");
+    }
+
+    private static void compass() {
+        var stop = new ScheduleEntry();
+        stop.instruction = new DestinationInstruction();
+        var group = new Group(Trigger.ARRIVE, 0);
+        EnRoute.groups(stop).add(group);
+        for (var type : List.of(DoorInstruction.OPEN, DoorInstruction.CLOSE)) {
+            var entry = new ScheduleEntry();
+            var step = new DoorInstruction(type);
+            entry.instruction = step;
+            if (step.getData().getInt("Side") != 2) throw new AssertionError("Default side");
+            if (step.getData().getInt("First") != 1 || step.getData().getInt("Last") != 1)
+                throw new AssertionError("New door range must be car 1");
+            step.getData().putInt("Last", 256);
+            for (int side = 0; side < 7; side++) {
+                step.getData().putInt("Side", side);
+                group.actions.clear();
+                group.actions.add(step);
+                for (var e : List.of(entry, stop)) {
+                    var saved = e.write();
+                    if (!ScheduleEntry.fromTag(saved).write().equals(saved)) throw new AssertionError("Side " + side);
+                }
+            }
+        }
+        var data = group.actions.get(0).getData();
+        for (String key : List.of("First", "Last")) {
+            for (int invalid : List.of(0, 257)) {
+                data.putInt(key, invalid);
+                if (!EnRoute.groups(ScheduleEntry.fromTag(stop.write())).get(0).actions.isEmpty())
+                    throw new AssertionError("Bad carriage number " + invalid);
+            }
+            data.putInt(key, 1);
+        }
+        for (int invalid : List.of(-1, 7, Integer.MAX_VALUE)) {
+            group.actions.get(0).getData().putInt("Side", invalid);
+            if (!EnRoute.groups(ScheduleEntry.fromTag(stop.write())).get(0).actions.isEmpty())
+                throw new AssertionError("Bad side " + invalid);
+        }
+        var headings = List.of(new Vec3(0, 0, -19), new Vec3(0, 0, 19), new Vec3(-1, 0, 0), new Vec3(1, 0, 0));
+        var doors = new TrainDoors();
+        doors.mode = 2;
+        doors.request(4, 1, 4, Side.EAST, true, false, headings::get);
+        check(doors, 2, 1, 0, 0);
+        doors.request(4, 4, 4, Side.LEFT, false, true, headings::get);
+        check(doors, 0, 1, 0, 0);
+        doors.request(4, 1, 2, Side.NORTH, true, true, headings::get);
+        check(doors, 0, 1, 2, 1);
+        doors.request(4, 2, 256, Side.BOTH, false, false, headings::get);
+        doors.request(4, 1, 4, Side.WEST, true, true, headings::get);
+        check(doors, 1, 2, 0, 0);
+        doors.request(4, 1, 4, Side.SOUTH, true, false, headings::get);
+        check(doors, 1, 2, 1, 2);
+        doors.request(4, 1, 4, Side.NORTH, true, true, i -> Vec3.ZERO);
+        check(doors, 1, 2, 1, 2);
+    }
+
+    private static void check(TrainDoors doors, int... expected) {
+        var tag = new CompoundTag();
+        doors.write(tag);
+        byte[] actual = tag.getByteArray("YukisakiDoors");
+        for (int i = 0; i < expected.length; i++)
+            if (actual[i] != expected[i]) throw new AssertionError("Carriage " + i + ": " + actual[i]);
     }
 
     private static DoorInstruction mode(int value) {

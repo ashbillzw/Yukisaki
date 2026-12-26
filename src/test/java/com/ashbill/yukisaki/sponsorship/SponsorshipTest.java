@@ -95,27 +95,12 @@ public final class SponsorshipTest {
             }
             var root = new CompoundTag();
             root.put("data", clock.save(new CompoundTag()));
-            player.remove("welcomeMail");
-            for (boolean returning : new boolean[]{false, true}) {
-                for (boolean sent : new boolean[]{false, true}) {
-                    player.remove("adminReleased");
-                    player.putBoolean("pre16Profile", returning);
-                    player.putBoolean("welcomePending", !sent);
-                    player.putBoolean("welcomeSent", sent);
-                    NbtIo.writeCompressed(root, file.toFile());
-                    var loaded = SponsorshipTime.readChecked(file, false);
-                    var record = loaded.find(id);
-                    check(loaded.isDirty() && !record.contains("welcomeSent") && !record.contains("welcomePending")
-                            && !record.contains("pre16Profile"), "Upgrade ep");
-                    if (sent) loaded.tryWelcome(record, noMail);
-                    else loaded.tryWelcome(record, kind -> kind == returning);
-                    check(record.getByte("welcomeMail") == (returning ? 3 : 2), "Legacy receipt");
-                    root.put("data", loaded.save(new CompoundTag()));
-                    NbtIo.writeCompressed(root, file.toFile());
-                    var restart = SponsorshipTime.readChecked(file, false);
-                    restart.tryWelcome(restart.find(id), noMail);
-                    root.put("data", clock.save(new CompoundTag()));
-                }
+            NbtIo.writeCompressed(root, file.toFile());
+            var restart = SponsorshipTime.readChecked(file, false);
+            for (String uuid : root.getCompound("data").getCompound("players").getAllKeys()) {
+                var record = restart.find(uuid);
+                check(record.getByte("welcomeMail") == clock.find(uuid).getByte("welcomeMail"), "Lost receipt");
+                restart.tryWelcome(record, noMail);
             }
             player.putByte("welcomeMail", (byte) 4);
             NbtIo.writeCompressed(root, file.toFile());
@@ -162,30 +147,30 @@ public final class SponsorshipTest {
             check(legacy.enabled() && !legacy.secondary() && legacy.ranksFile() == null, "Standalone");
             for (String mode : new String[]{"primary", "secondary", "disabled"}) {
                 Files.writeString(file, "{\"playerSponsorship\":{\"mode\":\"" + mode + "\",\"ranksFile\":"
-                        + new JsonPrimitive(file.toString()) + "}}");
+                        + new JsonPrimitive(file.toString()) + ",\"ranksSource\":\"example-main\"}}");
                 var cfg = YukisakiConfig.load(file).sponsorship();
                 check(cfg.enabled() != mode.equals("disabled") && cfg.secondary() == mode.equals("secondary")
-                        && (!cfg.enabled() || file.equals(cfg.ranksFile())), mode);
+                        && (!cfg.enabled() || file.equals(cfg.ranksFile()) && "example-main".equals(cfg.ranksSource())), mode);
             }
             var member = UUID.randomUUID();
             var veteran = UUID.randomUUID();
             var ranks = Map.of(member, MEMBER, veteran, VETERAN);
-            RankFile.write(file, ranks);
-            check(RankFile.read(file).equals(ranks), "Snapshot round trip");
+            RankFile.write(file, "example-main", ranks);
+            check(RankFile.read(file, "example-main").equals(ranks), "Snapshot round trip");
             String valid = Files.readString(file);
             check(valid.contains("\"" + member + "\":1") && valid.contains("\"" + veteran + "\":2"), "Published v1 rank codes");
-            for (String bad : new String[]{"{", valid.replace("create-cn", "train-cn"), valid.replace(":2", ":3"),
+            for (String bad : new String[]{"{", valid.replace("example-main", "other"), valid.replace(":2", ":3"),
                     valid.replace("\"version\":1", "\"version\":2"), valid.replaceFirst("[0-9a-f-]{36}", "invalid")}) {
                 Files.writeString(file, bad);
                 try {
-                    RankFile.read(file);
+                    RankFile.read(file, "example-main");
                     throw new AssertionError("Accepted invalid snapshot " + bad);
                 } catch (IOException expected) {
                     // Never return a partially valid table.
                 }
             }
-            RankFile.write(file, Map.of());
-            check(RankFile.read(file).isEmpty(), "Valid removal");
+            RankFile.write(file, "example-main", Map.of());
+            check(RankFile.read(file, "example-main").isEmpty(), "Valid removal");
         } finally {
             Files.deleteIfExists(file);
         }

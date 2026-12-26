@@ -60,6 +60,7 @@ dependencies {
     compileOnly "local:watut-forge:1.20.1-1.2.3"
     def netMusic = fg.deobf("local:netmusic:1.5.2-forge+mc1.20.1")
     compileOnly netMusic
+    compileOnly 'local:watermedia:2.0.75'
     scheduleIntegrationRuntimeOnly netMusic
     compileOnly files(zipTree(createJar).matching { include "META-INF/jarjar/Registrate-*.jar" })
     // The supported map versions are supplied by the pack. Xaero bundles its own GUI library.

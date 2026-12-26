@@ -6,9 +6,13 @@ import java.util.Set;
 
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.InsnNode;
+import org.objectweb.asm.tree.LdcInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
+import org.spongepowered.asm.mixin.transformer.meta.MixinMerged;
+import org.spongepowered.asm.util.Annotations;
 import com.llamalad7.mixinextras.MixinExtrasBootstrap;
 
 import net.minecraftforge.fml.loading.LoadingModList;
@@ -40,7 +44,25 @@ public class YukisakiMixinPlugin implements IMixinConfigPlugin {
         }
         if (reads != 2) throw new IllegalStateException("Unexpected Farmer's Delight heat reads: " + reads);
     }
-    @Override public void postApply(String targetClassName, ClassNode targetClass, String mixinClassName, IMixinInfo info) {}
+    @Override public void postApply(String targetClassName, ClassNode targetClass, String mixinClassName, IMixinInfo info) {
+        if (!mixinClassName.equals("com.ashbill.yukisaki.mixin.mcef.McefShutdownMixin")) return;
+        // MCEF 2.1.6 merges a renamed callback into Minecraft. Never match other close hooks.
+        for (var method : targetClass.methods) {
+            var merged = Annotations.getVisible(method, MixinMerged.class);
+            if (merged == null || !"com.cinemamod.mcef.mixins.CefWindowsShutdownMixin".equals(Annotations.getValue(merged, "mixin"))
+                    || !method.desc.equals("(Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;)V")) continue;
+            var literals = new java.util.HashSet<>();
+            for (var insn : method.instructions)
+                if (insn instanceof LdcInsnNode literal) literals.add(literal.cst);
+            if (!literals.containsAll(List.of("taskkill", "/IM", "jcef_helper.exe"))) continue;
+            method.instructions.clear();
+            method.tryCatchBlocks.clear();
+            method.localVariables = null;
+            method.instructions.add(new MethodInsnNode(Opcodes.INVOKESTATIC,
+                    "com/ashbill/yukisaki/client/McefShutdown", "stopOwnHelpers", "()V", false));
+            method.instructions.add(new InsnNode(Opcodes.RETURN));
+        }
+    }
 
     @Override public void onLoad(String mixinPackage) {
         MixinExtrasBootstrap.init();

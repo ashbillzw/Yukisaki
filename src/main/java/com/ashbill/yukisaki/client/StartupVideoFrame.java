@@ -1,5 +1,6 @@
 package com.ashbill.yukisaki.client;
 
+import com.ashbill.yukisaki.config.Endpoints;
 import com.cinemamod.mcef.MCEF;
 import org.cef.browser.CefBrowser;
 import org.cef.browser.CefFrame;
@@ -10,8 +11,8 @@ import org.cef.handler.CefMessageRouterHandlerAdapter;
 
 /** Loaded only for the Windows FancyMenu/MCEF opening screen. */
 final class StartupVideoFrame {
-    private static final String PAGE = "https://mc1.ashbill.com:25572/assets/bg-video-loader.html";
-    private static final String V3_PAGE = "https://mc1.ashbill.com:25572/v3/opening.html";
+    private static final Endpoints ENDPOINTS = Endpoints.client();
+    private static final String PAGE = "/assets/bg-video-loader.html";
     private static volatile boolean presented;
 
     static boolean presented() {
@@ -24,7 +25,7 @@ final class StartupVideoFrame {
     }
 
     private static boolean isOpeningPage(CefFrame frame) {
-        return PAGE.equals(frame.getURL()) || V3_PAGE.equals(frame.getURL());
+        return ENDPOINTS.isPage(frame.getURL(), PAGE) || ENDPOINTS.isPage(frame.getURL(), "/v3/opening.html");
     }
 
     private static void register() {
@@ -44,7 +45,7 @@ final class StartupVideoFrame {
             @Override
             public void onLoadEnd(CefBrowser browser, CefFrame frame, int status) {
                 // Only the legacy player still relies on the injected listener.
-                if (presented || !PAGE.equals(frame.getURL()) || status != 200) return;
+                if (presented || !ENDPOINTS.isPage(frame.getURL(), PAGE) || status != 200) return;
                 frame.executeJavaScript("""
                         document.querySelector('video')?.requestVideoFrameCallback(() => {
                             window.niijimaOpeningFrame({request: 'presented'});

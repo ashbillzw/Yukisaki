@@ -13,9 +13,10 @@ import net.minecraftforge.network.simple.SimpleChannel;
 import static com.ashbill.yukisaki.mail.Postage.*;
 
 public final class MailChannel {
+    private static final String PROTOCOL = "2";
     static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
-            new ResourceLocation("yukisaki", "postage"), () -> "1",
-            NetworkRegistry.acceptMissingOr("1"), NetworkRegistry.acceptMissingOr("1"));
+            new ResourceLocation("yukisaki", "postage"), () -> PROTOCOL,
+            NetworkRegistry.acceptMissingOr(PROTOCOL), NetworkRegistry.acceptMissingOr(PROTOCOL));
 
     record Request(UUID id, Letter letter) {
         void write(FriendlyByteBuf buf) {
@@ -29,13 +30,13 @@ public final class MailChannel {
 
     record Reply(UUID request, Result result, UUID ticket, Source source, int total, int sent, int paid) {
         void write(FriendlyByteBuf buf) {
-            buf.writeUUID(request).writeEnum(result).writeUUID(ticket).writeEnum(source).writeVarInt(total).writeVarInt(sent);
-            if (paid > 0) buf.writeVarInt(paid);
+            buf.writeUUID(request).writeEnum(result).writeUUID(ticket).writeEnum(source)
+                    .writeVarInt(total).writeVarInt(sent).writeVarInt(paid);
         }
 
         static Reply read(FriendlyByteBuf buf) {
             return new Reply(buf.readUUID(), buf.readEnum(Result.class), buf.readUUID(), buf.readEnum(Source.class),
-                    buf.readVarInt(), buf.readVarInt(), buf.isReadable() ? buf.readVarInt() : 0);
+                    buf.readVarInt(), buf.readVarInt(), buf.readVarInt());
         }
 
         void send(ServerPlayer player) {

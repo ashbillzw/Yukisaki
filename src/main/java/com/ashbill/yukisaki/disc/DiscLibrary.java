@@ -1,5 +1,7 @@
 package com.ashbill.yukisaki.disc;
 
+import com.ashbill.yukisaki.config.Endpoints;
+
 import com.google.gson.Gson;
 import com.google.gson.JsonParseException;
 
@@ -28,7 +30,6 @@ public final class DiscLibrary implements AutoCloseable {
         String serverId, playbackBaseUrl, directory, indexDirectory, ttsKeyFile;
         String ffmpeg = "ffmpeg";
         int port, ttsPort = 18791, ttsCooldownSeconds;
-        String ttsVoice = "shizuka";
     }
 
     private static final Gson GSON = new Gson();
@@ -46,11 +47,10 @@ public final class DiscLibrary implements AutoCloseable {
         if (Files.notExists(file)) return null;
         try {
             Config c = GSON.fromJson(Files.readString(file), Config.class);
-            if (c == null || c.serverId == null || !Set.of("create-cn", "train-cn").contains(c.serverId)
+            if (c == null || !Endpoints.validId(c.serverId)
                     || c.directory == null || c.directory.isBlank() || c.playbackBaseUrl == null
                     || c.ttsKeyFile == null || c.ttsKeyFile.isBlank()
                     || c.port < 1 || c.port > 65535 || c.ttsPort < 1 || c.ttsPort > 65535
-                    || !("shizuka".equals(c.ttsVoice) || "shizuka-zh".equals(c.ttsVoice))
                     || c.ttsCooldownSeconds < 0 || c.ffmpeg == null || c.ffmpeg.isBlank())
                 throw new IOException("Invalid disc burner settings");
             URI base = URI.create(c.playbackBaseUrl);
@@ -108,7 +108,7 @@ public final class DiscLibrary implements AutoCloseable {
 
     CompletableFuture<Track> synthesize(UUID owner, String voice, String text) {
         CompletableFuture<Track> result = request();
-        submit(new Source(owner, voice.isEmpty() ? config.ttsVoice : voice, text, null), result);
+        submit(new Source(owner, voice, text, null), result);
         return result;
     }
 

@@ -28,7 +28,10 @@ public abstract class RailwaySavedDataMixin {
         if (!RailwayDataGuard.isEnabled(target)) return;
         ci.cancel();
         // A shutdown triggered by a load/save failure must not overwrite the evidence.
-        if (RailwayDataGuard.isBlocked(target) || !isDirty()) return;
+        if (RailwayDataGuard.isBlocked(target)) return;
+        // Create leaves an untouched railway network clean. Persist it once before the next boot.
+        if (RailwayDataGuard.needsInitialSave(target)) setDirty(true);
+        if (!isDirty()) return;
         try {
             AtomicRailwayFile.write(target, output -> {
                 CompoundTag root = new CompoundTag();
@@ -36,6 +39,7 @@ public abstract class RailwaySavedDataMixin {
                 NbtUtils.addCurrentDataVersion(root);
                 NbtIo.writeCompressed(root, output);
             });
+            RailwayDataGuard.saved(target);
             setDirty(false);
         } catch (Exception failure) {
             // Keep dirty and the temporary file. Never continue running with a silently failed save.

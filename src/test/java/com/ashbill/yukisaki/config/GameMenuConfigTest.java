@@ -3,6 +3,51 @@ package com.ashbill.yukisaki.config;
 import java.nio.file.Files;
 
 public final class GameMenuConfigTest {
+    private static void checkEndpoints(java.nio.file.Path file) throws Exception {
+        String base = "https://upload.example.invalid:8443";
+        String route = "/api/discs/v1/upload?server=alpha";
+        Files.writeString(file, """
+                {"webBaseUrl":"https://upload.example.invalid:8443/",
+                 "addresses":{"west":"play.example.invalid:25565","bad":"user@bad:1","no":"test:65536"},
+                 "discServers":["alpha","beta","bad&x"]}
+                """);
+        var config = Endpoints.load(file, "http://untrusted.invalid");
+        if (!base.equals(config.webBaseUrl()) || !config.upload(route).toString().equals(base + route)
+                || !config.addresses().equals(java.util.Map.of("west", "play.example.invalid:25565"))
+                || !config.discServers().equals(java.util.Set.of("alpha", "beta")))
+            throw new AssertionError("Configured endpoints");
+        if (!config.trustedMenu(base + "/v3/?in_game=1", false)
+                || config.trustedMenu(base + "/v3/opening.html", false)
+                || config.trustedMenu(base + "@other.invalid/v3/", true)
+                || config.isPage(base + "/v3/feedback/extra", "/v3/feedback/"))
+            throw new AssertionError("Menu origin and path");
+        var custom = Endpoints.load(file, "https://EXAMPLE.invalid:443/");
+        if (!custom.isPage("https://example.invalid/v3/opening.html", "/v3/opening.html")
+                || custom.trustedMenu(base + "/v3/", true)
+                || !custom.upload(route).toString().equals("https://example.invalid" + route))
+            throw new AssertionError("Override replaces the original origin");
+        for (String bad : java.util.List.of("https://user@a.invalid", "https://x.invalid/p", "https://x.invalid?x",
+                "https://x.invalid#x", "https://x.invalid:0", "https://x.invalid:65536", "file:///menu"))
+            if (!base.equals(Endpoints.load(file, bad).webBaseUrl())) throw new AssertionError(bad);
+        for (String bad : java.util.List.of(route + "&x", route + "#", base + route, route + "/..", route + "2")) {
+            try {
+                config.upload(bad);
+                throw new AssertionError("Accepted " + bad);
+            } catch (java.io.IOException expected) {}
+        }
+        Files.writeString(file, "{");
+        if (Endpoints.load(file, "").webBaseUrl() != null) throw new AssertionError("Broken config");
+        Files.delete(file);
+        var absent = Endpoints.load(file, "");
+        if (absent.webBaseUrl() != null || !absent.addresses().isEmpty() || absent.trustedMenu("null/v3/", false))
+            throw new AssertionError("Standalone defaults");
+        try {
+            Endpoints.load(file, base).upload(route);
+            throw new AssertionError("Override without server allowlist");
+        } catch (java.io.IOException expected) {}
+        Files.createFile(file);
+    }
+
     public static void main(String[] args) throws Exception {
         var dir = Files.createTempDirectory("yukisaki-settings");
         var single = dir.resolve("trainresync.json");
@@ -10,23 +55,31 @@ public final class GameMenuConfigTest {
         var current = dir.resolve("yukisaki/yukisaki.json");
         var endpoints = dir.resolve("trainresync/endpoints.json");
         try {
-            if (!YukisakiConfig.file(dir, "yukisaki.json").equals(current))
+            if (!YukisakiConfig.mainFile(dir).equals(current))
                 throw new AssertionError("New installations use the Yukisaki directory");
-            Files.createFile(single);
-            if (!YukisakiConfig.file(dir, "meituan.json").equals(single))
+            Files.writeString(single, "{}");
+            if (!YukisakiConfig.mainFile(dir).equals(single)
+                    || !YukisakiConfig.file(dir, "meituan.json").equals(single))
                 throw new AssertionError("Legacy single file fallback");
             Files.createDirectory(oldMain.getParent());
-            Files.createFile(oldMain);
+            Files.writeString(oldMain, "{}");
             Files.createFile(endpoints);
-            if (!YukisakiConfig.file(dir, "yukisaki.json").equals(oldMain)
+            checkEndpoints(endpoints);
+            if (!YukisakiConfig.mainFile(dir).equals(oldMain)
                     || !YukisakiConfig.setting(dir, "endpoints.json").equals(endpoints))
                 throw new AssertionError("Legacy directory");
             Files.createDirectory(current.getParent());
-            Files.createFile(current);
-            if (!YukisakiConfig.file(dir, "yukisaki.json").equals(current)
+            Files.writeString(current, "{");
+            if (!YukisakiConfig.mainFile(dir).equals(current)
                     || !YukisakiConfig.file(dir, "meituan.json").equals(single)
                     || !YukisakiConfig.setting(dir, "disc-burner.json").equals(dir.resolve("yukisaki/disc-burner.json")))
                 throw new AssertionError("Per-file precedence");
+            try {
+                YukisakiConfig.load(YukisakiConfig.mainFile(dir));
+                throw new AssertionError("Invalid current config must not silently fall back");
+            } catch (java.io.IOException expected) {
+                if (!expected.getMessage().contains(current.toString())) throw expected;
+            }
         } finally {
             for (var path : java.util.List.of(current, current.getParent(), endpoints, oldMain, oldMain.getParent(), single, dir))
                 Files.deleteIfExists(path);

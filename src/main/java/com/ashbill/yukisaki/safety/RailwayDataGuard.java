@@ -46,7 +46,7 @@ public final class RailwayDataGuard {
         MinecraftServer server = event.getServer();
         Path target = target(server);
         clearWorldState(target);
-        Path configPath = YukisakiConfig.file(FMLPaths.CONFIGDIR.get(), "yukisaki.json");
+        Path configPath = YukisakiConfig.mainFile(FMLPaths.CONFIGDIR.get());
         YukisakiConfig config;
         try {
             config = YukisakiConfig.load(configPath);
@@ -61,7 +61,7 @@ public final class RailwayDataGuard {
         // has level.dat here, so file existence cannot identify its first initialization.
         // An initialized world installing Create for the first time still needs migration.
         boolean newWorld = !server.getWorldData().overworldData().isInitialized();
-        if (newWorld) NEW_WORLDS.add(target);
+        if (newWorld && Files.notExists(target, java.nio.file.LinkOption.NOFOLLOW_LINKS)) NEW_WORLDS.add(target);
 
         // Integrated servers validate during railway loading, after the loading
         // progress listener exists, so failures can reach the normal error screen.
@@ -98,8 +98,12 @@ public final class RailwayDataGuard {
     public static void checkLoad(Path target) throws IOException {
         if (!isEnabled(target)) return;
         if (BLOCKED.contains(key(target))) throw new IOException("Railway data is blocked: " + target);
-        AtomicRailwayFile.checkState(target, NEW_WORLDS.contains(key(target)));
+        AtomicRailwayFile.checkState(target, needsInitialSave(target));
     }
+
+    public static boolean needsInitialSave(Path target) { return NEW_WORLDS.contains(key(target)); }
+
+    public static void saved(Path target) { NEW_WORLDS.remove(key(target)); }
 
     public static boolean isBlocked(Path target) { return BLOCKED.contains(key(target)); }
 

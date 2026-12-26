@@ -28,14 +28,18 @@ final class TrainDiscSound extends NetMusicSound {
     private final ClientLevel level;
     private int ticksLeft;
 
-    static void play(TrainDiscPacket packet) {
-        var mc = Minecraft.getInstance();
-        var old = playing.remove(packet.trainId());
+    static void stop(UUID trainId) {
+        var old = playing.remove(trainId);
         var previous = old == null ? null : old.get();
         if (previous != null) {
             previous.stop();
-            mc.getSoundManager().stop(previous);
+            Minecraft.getInstance().getSoundManager().stop(previous);
         }
+    }
+
+    static void play(TrainDiscPacket packet) {
+        stop(packet.trainId());
+        var mc = Minecraft.getInstance();
         Train train = CreateClient.RAILWAYS.trains.get(packet.trainId());
         if (train == null || train.invalid || mc.level == null
                 || mc.options.getSoundSourceVolume(SoundSource.MASTER) == 0

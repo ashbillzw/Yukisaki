@@ -5,7 +5,7 @@ import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.mojang.logging.LogUtils;
 import java.io.IOException;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.contents.TranslatableContents;
+import com.ashbill.yukisaki.server.WhitelistMessage;
 import net.minecraft.server.players.PlayerList;
 import net.minecraftforge.fml.loading.FMLPaths;
 import org.spongepowered.asm.mixin.Mixin;
@@ -19,7 +19,7 @@ abstract class PlayerListMixin {
     @Unique
     private static String yukisaki$loadReason() {
         try {
-            return YukisakiConfig.load(YukisakiConfig.file(FMLPaths.CONFIGDIR.get(), "yukisaki.json")).maintenanceReason();
+            return YukisakiConfig.load(YukisakiConfig.mainFile(FMLPaths.CONFIGDIR.get())).maintenanceReason();
         } catch (IOException e) {
             LogUtils.getLogger().warn("Cannot read maintenanceReason, using vanilla whitelist message", e);
             return "";
@@ -28,13 +28,6 @@ abstract class PlayerListMixin {
 
     @ModifyReturnValue(method = "canPlayerLogin", at = @At("RETURN"))
     private Component yukisaki$whitelistMessage(Component result) {
-        return yukisaki$withReason(result, yukisaki$reason);
-    }
-
-    @Unique
-    static Component yukisaki$withReason(Component result, String reason) {
-        if (result == null || reason.isBlank() || !(result.getContents() instanceof TranslatableContents text)
-                || !"multiplayer.disconnect.not_whitelisted".equals(text.getKey())) return result;
-        return Component.translatableWithFallback("yukisaki.maintenance", "【维护中】%s", reason);
+        return WhitelistMessage.withReason(result, yukisaki$reason);
     }
 }

@@ -69,7 +69,7 @@ public final class DiscBurner implements ContainerListener {
     public static void open(PlayerContainerEvent.Open event) {
         if (library == null || !(event.getEntity() instanceof ServerPlayer player)
                 || !(event.getContainer() instanceof ComputerMenu menu)
-                || !DiscNetwork.supportsVoices(player.connection.connection)) return;
+                || !DiscNetwork.supported(player)) return;
         release(player);
         var session = new DiscBurner(player, menu);
         sessions.put(player.getUUID(), session);
@@ -108,8 +108,7 @@ public final class DiscBurner implements ContainerListener {
         if (library == null || player == null || !(player.containerMenu instanceof ComputerMenu menu)
                 || request.menu() != menu.containerId || !menu.stillValid(player) || player.isSpectator()) return;
         var session = sessions.get(player.getUUID());
-        if (session != null && session.menu != menu) release(player);
-        sessions.computeIfAbsent(player.getUUID(), id -> new DiscBurner(player, menu)).handle(request);
+        if (session != null && session.menu == menu) session.handle(request);
     }
 
     public static void played(String url) {
@@ -151,8 +150,7 @@ public final class DiscBurner implements ContainerListener {
             }
             case SPEECH -> {
                 String text = req.text().strip();
-                boolean picker = DiscNetwork.supportsVoices(player.connection.connection);
-                if ((picker ? !choices.contains(req.voice()) : !req.voice().isEmpty())
+                if (!choices.contains(req.voice())
                         || text.isEmpty() || text.codePointCount(0, text.length()) > 400) {
                     reply(req, "speech_failed");
                     return;

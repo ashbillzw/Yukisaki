@@ -20,6 +20,7 @@ import java.util.function.Consumer;
 /** The primary is the sole writer. No world data or player objects on the IO thread. */
 final class RankFile implements AutoCloseable {
     private final Path path;
+    private final String source;
     private final ExecutorService io = Executors.newSingleThreadExecutor(r -> {
         Thread thread = new Thread(r, "Yukisaki ranks");
         thread.setDaemon(true);
@@ -29,14 +30,15 @@ final class RankFile implements AutoCloseable {
     private boolean failed;
     private volatile boolean reading;
 
-    RankFile(Path path) {
+    RankFile(Path path, String source) {
         this.path = path;
+        this.source = source;
     }
 
     void publish(Map<UUID, PlayerRank> ranks) {
         io.execute(() -> {
             try {
-                if (!ranks.equals(last) || !Files.isRegularFile(path)) write(path, ranks);
+                if (!ranks.equals(last) || !Files.isRegularFile(path)) write(path, source, ranks);
                 last = ranks;
                 failed = false;
             } catch (IOException ex) {
@@ -50,7 +52,7 @@ final class RankFile implements AutoCloseable {
         reading = true;
         io.execute(() -> {
             try {
-                var ranks = read(path);
+                var ranks = read(path, source);
                 if (!ranks.equals(last)) updated.accept(ranks);
                 last = ranks;
                 failed = false;
@@ -67,10 +69,10 @@ final class RankFile implements AutoCloseable {
         failed = true;
     }
 
-    static void write(Path path, Map<UUID, PlayerRank> ranks) throws IOException {
+    static void write(Path path, String source, Map<UUID, PlayerRank> ranks) throws IOException {
         var root = new JsonObject();
         root.addProperty("version", 1);
-        root.addProperty("source", "create-cn");
+        root.addProperty("source", source);
         var entries = new JsonObject();
         ranks.forEach((id, rank) -> entries.addProperty(id.toString(), rank.level));
         root.add("ranks", entries);
@@ -84,12 +86,12 @@ final class RankFile implements AutoCloseable {
         }
     }
 
-    static Map<UUID, PlayerRank> read(Path path) throws IOException {
+    static Map<UUID, PlayerRank> read(Path path, String source) throws IOException {
         try (var reader = Files.newBufferedReader(path)) {
             var json = JsonParser.parseReader(reader);
             if (!json.isJsonObject()) throw new IOException("Invalid rank snapshot");
             var root = json.getAsJsonObject();
-            if (!"1".equals(String.valueOf(root.get("version"))) || !new JsonPrimitive("create-cn").equals(root.get("source"))
+            if (!"1".equals(String.valueOf(root.get("version"))) || !new JsonPrimitive(source).equals(root.get("source"))
                     || !root.has("ranks") || !root.get("ranks").isJsonObject())
                 throw new IOException("Unknown rank snapshot format or source");
             var ranks = new HashMap<UUID, PlayerRank>();

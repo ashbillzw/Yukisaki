@@ -112,7 +112,7 @@ public final class MeituanService {
     @SubscribeEvent public static void start(ServerStartedEvent event) {
         try {
             var directory = FMLPaths.CONFIGDIR.get();
-            if (!YukisakiConfig.load(YukisakiConfig.file(directory, "yukisaki.json")).meituan()) return;
+            if (!YukisakiConfig.load(YukisakiConfig.mainFile(directory)).meituan()) return;
             MeituanConfig config = MeituanConfig.load(YukisakiConfig.file(directory, "meituan.json"));
             SERVICES.put(event.getServer(), new MeituanService(event.getServer(), config));
         } catch (Exception error) { LOGGER.error("Meituan disabled: configuration, required items or saved data unavailable", error); }

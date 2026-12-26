@@ -1,6 +1,7 @@
 package com.ashbill.yukisaki.client;
 
 import com.cinemamod.mcef.MCEF;
+import com.ashbill.yukisaki.config.Endpoints;
 import com.ashbill.yukisaki.config.YukisakiConfig;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -41,9 +42,9 @@ import java.util.regex.Pattern;
 /** Client-side status pings leased by the visible game-entry panel. */
 @Mod.EventBusSubscriber(modid = "yukisaki", value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class GameMenuStatus {
-    private static final List<Node> NODES = List.of(
-            new Node("mc1", 25591), new Node("mc5", 25591),
-            new Node("mc2", 25590), new Node("mc6", 25590));
+    private static final Endpoints ENDPOINTS = Endpoints.client();
+    private static final List<Node> NODES = ENDPOINTS.addresses().entrySet().stream()
+            .map(e -> new Node(e.getKey(), e.getValue())).toList();
     private static volatile long lastRead = Long.MIN_VALUE;
     private static final ScheduledExecutorService PROBES = Executors.newScheduledThreadPool(4, task -> {
         Thread thread = new Thread(task, "Niijima menu ping");
@@ -59,7 +60,7 @@ public final class GameMenuStatus {
         if (!ModList.get().isLoaded("mcef") || !ModList.get().isLoaded("fancymenu")) return;
         event.enqueueWork(() -> {
             try {
-                settings = YukisakiConfig.load(YukisakiConfig.file(FMLPaths.CONFIGDIR.get(), "yukisaki.json")).gameMenu();
+                settings = YukisakiConfig.load(YukisakiConfig.mainFile(FMLPaths.CONFIGDIR.get())).gameMenu();
             } catch (java.io.IOException failure) {
                 com.mojang.logging.LogUtils.getLogger().warn("Using default game menu timings", failure);
             }
@@ -105,6 +106,16 @@ public final class GameMenuStatus {
                 @Override
                 public boolean onQuery(CefBrowser browser, CefFrame frame, long id, String request,
                                        boolean persistent, CefQueryCallback callback) {
+                    if ("endpoints".equals(request)) {
+                        if (persistent || !isMenuShell(frame)) return false;
+                        JsonObject result = new JsonObject();
+                        result.addProperty("webBaseUrl", ENDPOINTS.webBaseUrl());
+                        JsonObject addresses = new JsonObject();
+                        ENDPOINTS.addresses().forEach(addresses::addProperty);
+                        result.add("addresses", addresses);
+                        callback.success(result.toString());
+                        return true;
+                    }
                     if ("firstOpening".equals(request) || "openingPlayed".equals(request)
                             || "openingHistory".equals(request) || (request != null && request.startsWith(SAVE_HISTORY))) {
                         if (persistent || !isPage(frame, "/v3/opening.html")) return false;
@@ -138,7 +149,8 @@ public final class GameMenuStatus {
                         callback.success(result.toString());
                         return true;
                     }
-                    if (!frame.isMain() || !trusted(frame.getURL(), "click".equals(request))) return false;
+                    if (!frame.isMain() || !(isMenuShell(frame) || ENDPOINTS.trustedMenu(frame.getURL(), "click".equals(request))))
+                        return false;
                     if ("click".equals(request)) {
                         Minecraft client = Minecraft.getInstance();
                         client.execute(() -> client.getSoundManager().play(
@@ -226,31 +238,18 @@ public final class GameMenuStatus {
 
         private static boolean isPage(CefFrame frame, String path) {
             if (frame == null || !frame.isValid() || frame.isMain()) return false;
-            String address = frame.getURL();
-            return address != null && ("https://mc1.ashbill.com:25572" + path).equals(address.split("[?#]", 2)[0]);
-        }
-    }
-
-    private static boolean trusted(String address, boolean click) {
-        try {
-            URI uri = URI.create(address);
-            if ("https".equals(uri.getScheme()) && "mc1.ashbill.com".equals(uri.getHost()) && uri.getPort() == 25572)
-                return (click && uri.getPath().startsWith("/v3/")) || List.of("/v3/", "/v3/index.html", "/index-preview.html").contains(uri.getPath());
-            return "file".equals(uri.getScheme()) && uri.getPath() != null
-                    && uri.getPath().endsWith("/config/fancymenu/assets/niijima/base.html");
-        } catch (IllegalArgumentException ignored) {
-            return false;
+            return ENDPOINTS.isPage(frame.getURL(), path);
         }
     }
 
     private static final class Node {
         private final String id;
-        private final int port;
+        private final String address;
         private volatile JsonObject snapshot = new JsonObject();
 
-        private Node(String id, int port) {
+        private Node(String id, String address) {
             this.id = id;
-            this.port = port;
+            this.address = address;
         }
 
         private void probe() {
@@ -258,7 +257,7 @@ public final class GameMenuStatus {
             try {
                 if (!active()) return;
                 ServerStatusPinger pinger = new ServerStatusPinger();
-                ServerData data = new ServerData(id, id + ".ashbill.com:" + port, false);
+                ServerData data = new ServerData(id, address, false);
                 data.ping = -1;
                 try {
                     pinger.pingServer(data, () -> {});

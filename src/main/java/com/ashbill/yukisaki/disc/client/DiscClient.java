@@ -1,5 +1,6 @@
 package com.ashbill.yukisaki.disc.client;
 
+import com.ashbill.yukisaki.config.Endpoints;
 import com.ashbill.yukisaki.config.YukisakiConfig;
 import com.ashbill.yukisaki.disc.VoiceCatalog;
 import com.ashbill.yukisaki.disc.DiscNetwork.Action;
@@ -110,7 +111,7 @@ public final class DiscClient {
                         throw new IOException("Expected an audio file");
                     URI target = target(msg.path(), mc.hasSingleplayerServer());
                     var body = HttpRequest.BodyPublishers.ofFile(local);
-                    if (body.contentLength() <= 0 || body.contentLength() > 32L * 1024 * 1024)
+                    if (body.contentLength() <= 0 || body.contentLength() > LocalAudioDuration.MAX_BYTES)
                         throw new IOException("Invalid audio length");
                     HttpRequest request = HttpRequest.newBuilder(target).timeout(Duration.ofSeconds(180))
                             .header("Authorization", "Bearer " + msg.token()).PUT(body).build();
@@ -151,30 +152,13 @@ public final class DiscClient {
     }
 
     private static URI target(String path, boolean local) throws IOException {
-        if (!path.equals("/api/discs/v1/upload?server=create-cn") && !path.equals("/api/discs/v1/upload?server=train-cn"))
-            throw new IOException("Unexpected upload route");
-        if (local) {
-            var settings = YukisakiConfig.setting(FMLPaths.CONFIGDIR.get(), "disc-burner.json");
-            int port = JsonParser.parseString(Files.readString(settings)).getAsJsonObject().get("port").getAsInt();
-            return URI.create("http://127.0.0.1:" + port + path);
-        }
-        URI origin = origin(System.getProperty("niijima.webBaseUrl", ""));
-        if (origin == null) {
-            var settings = YukisakiConfig.setting(FMLPaths.CONFIGDIR.get(), "endpoints.json");
-            origin = origin(JsonParser.parseString(Files.readString(settings)).getAsJsonObject().get("webBaseUrl").getAsString());
-        }
-        if (origin == null) throw new IOException("No trusted upload origin");
-        return origin.resolve(path);
-    }
-
-    private static URI origin(String value) {
-        try {
-            URI uri = URI.create(value);
-            return "https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null && uri.getRawUserInfo() == null
-                    && (uri.getRawPath().isEmpty() || uri.getRawPath().equals("/")) && uri.getRawQuery() == null
-                    && uri.getRawFragment() == null && uri.getPort() != 0 && uri.getPort() <= 65535 ? uri : null;
-        } catch (IllegalArgumentException ex) {
-            return null;
-        }
+        if (!local) return Endpoints.client().upload(path);
+        var settings = YukisakiConfig.setting(FMLPaths.CONFIGDIR.get(), "disc-burner.json");
+        var config = JsonParser.parseString(Files.readString(settings)).getAsJsonObject();
+        int port = config.get("port").getAsInt();
+        String server = config.get("serverId").getAsString();
+        if (port < 1 || port > 65535 || !Endpoints.validId(server) || !Endpoints.uploadPath(server).equals(path))
+            throw new IOException("Unexpected local upload route");
+        return URI.create("http://127.0.0.1:" + port + path);
     }
 }

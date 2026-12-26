@@ -26,7 +26,7 @@ public final class TabPerformance {
     public static void start(ServerStartedEvent event) {
         lastUpdate = System.nanoTime() - SECOND;
         try {
-            var file = YukisakiConfig.file(FMLPaths.CONFIGDIR.get(), "yukisaki.json");
+            var file = YukisakiConfig.mainFile(FMLPaths.CONFIGDIR.get());
             enabled = YukisakiConfig.load(file).tabPerformance();
         } catch (IOException e) {
             enabled = false;

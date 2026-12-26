@@ -55,15 +55,13 @@ final class SponsorshipTime extends SavedData {
         var data = root.getCompound("data");
         if (!data.contains("players", Tag.TAG_COMPOUND)) throw new IOException("Missing player table");
         var players = data.getCompound("players");
-        var clock = new SponsorshipTime(players);
         for (String key : players.getAllKeys()) {
             var record = players.getCompound(key);
             if (!UUID.fromString(key).toString().equals(key)
                     || !record.contains("firstSeen", Tag.TAG_LONG) || record.getLong("firstSeen") <= 0
                     || !record.contains("playedTicks", Tag.TAG_LONG) || record.getLong("playedTicks") < 0)
                 throw new IOException("Invalid player clock record");
-            for (String flag : new String[]{"adminReleased", "sponsoredOnce", "pre16Released",
-                    "pre16Profile", "welcomePending", "welcomeSent"}) {
+            for (String flag : new String[]{"adminReleased", "sponsoredOnce", "pre16Released"}) {
                 if (record.contains(flag) && (!record.contains(flag, Tag.TAG_BYTE)
                         || (record.getByte(flag) != 0 && record.getByte(flag) != 1)))
                     throw new IOException("Invalid player release flag: " + flag);
@@ -71,21 +69,8 @@ final class SponsorshipTime extends SavedData {
             if (record.contains(WELCOME) && (!record.contains(WELCOME, Tag.TAG_BYTE)
                     || record.getByte(WELCOME) < NEW || record.getByte(WELCOME) > RETURNING_SENT))
                 throw new IOException("Invalid welcome mail state");
-            if (record.contains("pre16Profile") || record.contains("welcomePending") || record.contains("welcomeSent")) {
-                // Upgrade ep clocks, including failed first sponsorship deliveries.
-                boolean returning = record.getBoolean("pre16Profile");
-                if (record.getBoolean("welcomeSent"))
-                    record.putByte(WELCOME, returning ? RETURNING_SENT : NEW_SENT);
-                else if (!record.contains(WELCOME))
-                    record.putByte(WELCOME, returning ? RETURNING : NEW);
-                if (!returning && record.getBoolean("welcomePending")) record.putBoolean("sponsoredOnce", true);
-                record.remove("pre16Profile");
-                record.remove("welcomePending");
-                record.remove("welcomeSent");
-                clock.setDirty();
-            }
         }
-        return clock;
+        return new SponsorshipTime(players);
     }
 
     void tryWelcome(CompoundTag record, Predicate<Boolean> deliver) {

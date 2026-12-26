@@ -1,5 +1,6 @@
 package com.ashbill.yukisaki.client;
 
+import com.ashbill.yukisaki.config.Endpoints;
 import com.mojang.logging.LogUtils;
 import com.sun.jna.Pointer;
 import com.sun.jna.platform.win32.Kernel32;
@@ -56,6 +57,7 @@ public final class StartupWindowFocus {
                 event.enqueueWork(DrippySplash::listen);
             if (ModList.get().isLoaded("mcef")) {
                 event.enqueueWork(() -> {
+                    if (Endpoints.client().webBaseUrl() == null) return;
                     StartupVideoFrame.install();
                     waitForVideoFrame = true;
                 });

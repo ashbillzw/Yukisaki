@@ -1,9 +1,9 @@
 package com.ashbill.yukisaki.mixin.client;
 
-import com.ashbill.yukisaki.disc.DiscNetwork;
 import com.ashbill.yukisaki.disc.VoiceCatalog;
 import com.ashbill.yukisaki.disc.client.VoicePicker;
 import com.ashbill.yukisaki.disc.client.DiscClient;
+import com.ashbill.yukisaki.disc.client.LocalAudioDuration;
 import com.ashbill.yukisaki.disc.client.DiscSourceRow;
 import com.github.tartaricacid.netmusic.client.gui.ComputerMenuScreen;
 import com.github.tartaricacid.netmusic.inventory.ComputerMenu;
@@ -46,10 +46,12 @@ public abstract class ComputerMenuScreenMixin extends AbstractContainerScreen<Co
     @Unique private boolean yukisaki$picking;
     @Unique private boolean yukisaki$startedEmpty;
     @Unique private Path yukisaki$file;
+    @Unique private int yukisaki$previewId;
     @Unique private long yukisaki$statusSince;
     @Unique private String yukisaki$lastStatus = "";
     @Unique private boolean yukisaki$awaitTime;
     @Unique private ItemStack yukisaki$source = ItemStack.EMPTY;
+    @Unique private SongInfo yukisaki$copyPreview;
 
     protected ComputerMenuScreenMixin(ComputerMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
@@ -63,9 +65,7 @@ public abstract class ComputerMenuScreenMixin extends AbstractContainerScreen<Co
                 break;
             }
         }
-        if (yukisaki$picker == null && DiscClient.available()
-                && DiscNetwork.supportsVoices(minecraft.getConnection().getConnection()))
-            yukisaki$voices(VoiceCatalog.EMPTY);
+        if (yukisaki$picker == null) yukisaki$voices(VoiceCatalog.EMPTY);
         if (yukisaki$speech()) urlTextField.setMaxLength(400);
         urlTextField.setResponder(value -> {
             if (yukisaki$speech()) yukisaki$resetTime();
@@ -79,7 +79,7 @@ public abstract class ComputerMenuScreenMixin extends AbstractContainerScreen<Co
 
     @Unique
     private boolean yukisaki$open() {
-        return yukisaki$picker != null && yukisaki$picker.open;
+        return yukisaki$picker.open;
     }
 
     @Unique
@@ -125,6 +125,7 @@ public abstract class ComputerMenuScreenMixin extends AbstractContainerScreen<Co
         setFocused(null);
         tips = Component.empty();
         yukisaki$awaitTime = false;
+        int preview = ++yukisaki$previewId;
         yukisaki$file = file;
         yukisaki$source = copy == null ? ItemStack.EMPTY : menu.getCarried().copy();
         urlTextField.setValue("");
@@ -139,6 +140,12 @@ public abstract class ComputerMenuScreenMixin extends AbstractContainerScreen<Co
             String name = file.getFileName().toString();
             int dot = name.lastIndexOf('.');
             nameTextField.setValue(dot > 0 ? name.substring(0, dot) : name);
+            if (DiscSourceRow.accepts(file)) {
+                CompletableFuture.supplyAsync(() -> LocalAudioDuration.preview(file)).thenAcceptAsync(seconds -> {
+                    if (minecraft.screen == this && preview == yukisaki$previewId && !seconds.isEmpty())
+                        timeTextField.setValue(seconds);
+                }, minecraft);
+            }
         } else {
             urlTextField.setMaxLength(400);
             setFocused(urlTextField);
@@ -156,6 +163,7 @@ public abstract class ComputerMenuScreenMixin extends AbstractContainerScreen<Co
         timeTextField.setValue(yukisaki$draft[2]);
         if (readOnlyButton.selected() != yukisaki$draftLock) readOnlyButton.onPress();
         yukisaki$awaitTime = false;
+        yukisaki$previewId++;
         yukisaki$file = null;
         yukisaki$source = ItemStack.EMPTY;
         yukisaki$draft = null;
@@ -187,7 +195,7 @@ public abstract class ComputerMenuScreenMixin extends AbstractContainerScreen<Co
         yukisaki$startedEmpty = button == 0 && menu.getCarried().isEmpty();
         double x = mouseX - leftPos, y = mouseY - topPos;
         yukisaki$ignoreRelease = false;
-        if (yukisaki$open() || (yukisaki$speech() && yukisaki$picker != null && VoicePicker.toggle(x, y))) {
+        if (yukisaki$open() || (yukisaki$speech() && VoicePicker.toggle(x, y))) {
             yukisaki$ignoreRelease = true;
             if (yukisaki$open() || (!yukisaki$busy() && menu.getCarried().isEmpty())) {
                 String before = yukisaki$picker.id();
@@ -226,14 +234,14 @@ public abstract class ComputerMenuScreenMixin extends AbstractContainerScreen<Co
         if (!yukisaki$source.isEmpty()) DiscClient.duplicate();
         else if (yukisaki$file != null) DiscClient.upload(yukisaki$file, name, readOnlyButton.selected());
         else DiscClient.speech(urlTextField.getValue().strip(),
-                    name, readOnlyButton.selected(), yukisaki$picker == null ? "" : yukisaki$picker.id());
+                    name, readOnlyButton.selected(), yukisaki$picker.id());
     }
 
     @Unique
     private boolean yukisaki$valid() {
         if (nameTextField.getValue().isBlank() || menu.getSlot(1).hasItem()) return false;
         if (yukisaki$speech() && (urlTextField.getValue().isBlank() || DiscClient.cooldown() > 0
-                || (yukisaki$picker != null && yukisaki$picker.id().isEmpty()))) return false;
+                || yukisaki$picker.id().isEmpty())) return false;
         ItemStack input = menu.getSlot(0).getItem();
         if (input.isEmpty()) return false;
         SongInfo previous = ItemMusicCD.getSongInfo(input);
@@ -247,11 +255,13 @@ public abstract class ComputerMenuScreenMixin extends AbstractContainerScreen<Co
         boolean busy = yukisaki$busy();
         boolean speech = yukisaki$speech();
         boolean editable = !busy && yukisaki$source.isEmpty();
+        yukisaki$copyPreview = busy ? null : yukisaki$carried();
         urlTextField.setWidth(selected ? 110 : 92);
-        urlTextField.setEditable(urlTextField.active = !busy && (!selected || speech));
+        urlTextField.visible = yukisaki$copyPreview == null && (!selected || speech);
+        urlTextField.setEditable(urlTextField.active = !busy && urlTextField.visible);
         nameTextField.setEditable(nameTextField.active = editable);
         readOnlyButton.active = editable;
-        timeTextField.visible = !speech || yukisaki$picker == null;
+        timeTextField.visible = !speech;
         timeTextField.setEditable(timeTextField.active = !busy && !selected);
         String status = DiscClient.status();
         long now = net.minecraft.Util.getMillis();
@@ -270,6 +280,7 @@ public abstract class ComputerMenuScreenMixin extends AbstractContainerScreen<Co
             tips = Component.empty();
             if (yukisaki$awaitTime && status.equals("done") && menu.getSlot(1).hasItem()) {
                 SongInfo output = ItemMusicCD.getSongInfo(menu.getSlot(1).getItem());
+                yukisaki$previewId++;
                 if (output != null) timeTextField.setValue(Integer.toString(output.songTime));
                 yukisaki$awaitTime = false;
             }
@@ -287,10 +298,11 @@ public abstract class ComputerMenuScreenMixin extends AbstractContainerScreen<Co
         int hover = y >= topPos+13 && y < topPos+31 && x >= leftPos+7 && x < leftPos+142 ? x-leftPos : -1;
         boolean selected = yukisaki$draft != null;
         boolean enabled = !yukisaki$busy();
-        SongInfo copy = enabled ? yukisaki$carried() : null;
+        SongInfo copy = yukisaki$copyPreview;
         Component tooltip = null;
         g.pose().pushPose();
-        g.pose().translate(leftPos, topPos, 0);
+        // Net Music draws its empty-field hint separately, even when the edit box is hidden.
+        g.pose().translate(leftPos, topPos, 1);
         if (copy != null) {
             DiscSourceRow.source(g, font, menu.getCarried(), copy.songName, true, hover >= 0);
         } else {
@@ -303,7 +315,7 @@ public abstract class ComputerMenuScreenMixin extends AbstractContainerScreen<Co
             if (hover >= 124) tooltip = Component.translatable(selected ? "gui.cancel" : "yukisaki.disc.pick");
             else if (!selected && hover >= 106) tooltip = Component.translatable("yukisaki.disc.tts");
         }
-        if (yukisaki$speech() && yukisaki$picker != null) {
+        if (yukisaki$speech()) {
             Component voice = yukisaki$picker.render(g, font, x-leftPos, y-topPos, enabled && menu.getCarried().isEmpty());
             if (yukisaki$open() || voice != null) tooltip = voice;
         }
@@ -365,6 +377,7 @@ public abstract class ComputerMenuScreenMixin extends AbstractContainerScreen<Co
 
     @Override
     public void removed() {
+        yukisaki$previewId++;
         if (DiscClient.available()) DiscClient.clear();
         super.removed();
     }
