@@ -64,6 +64,31 @@ public final class SponsorshipTest {
         }
     }
 
+    private static void configuredLetters(Path file) throws IOException {
+        String json = """
+                {"playerSponsorship":{"mode":"primary","ranksSource":"example-main","ranksFile":%s},
+                 "welcomeMail":{
+                   "newcomer":{"title":"Hello","sender":"Test","body":["First","","Last"],
+                     "attachments":[{"book":"yukisaki:server_guide","count":1},{"item":"minecraft:bread","count":32}]},
+                   "returning":{"title":"Back","sender":"Other","body":["Welcome"],
+                     "attachments":[{"item":"minecraft:cauldron","count":1}]}}}
+                """.formatted(new JsonPrimitive(file.toString()));
+        Files.writeString(file, json);
+        var letters = YukisakiConfig.load(file).welcomeMail();
+        check(letters.newcomer().body().equals(java.util.List.of("First", "", "Last")), "Preserve blank lines");
+        check(letters.newcomer().attachments().get(0).book().equals("yukisaki:server_guide")
+                && letters.newcomer().attachments().get(1).count().intValueExact() == 32, "Book and item counts");
+        check(letters.returning().title().equals("Back") && letters.returning().sender().equals("Other"), "Returning letter");
+        for (String bad : new String[]{"0", "-1", "65", "1.5", "false", "null", "4294967297"}) {
+            Files.writeString(file, json.replace("\"count\":32", "\"count\":" + bad));
+            var cfg = YukisakiConfig.load(file);
+            check(cfg.welcomeMail().newcomer() == null && cfg.welcomeMail().returning() != null
+                    && cfg.sponsorship().enabled(), "Bad attachment is isolated: " + bad);
+        }
+        Files.writeString(file, json.replace("primary", "secondary"));
+        check(YukisakiConfig.load(file).welcomeMail().newcomer() == null, "No secondary delivery");
+    }
+
     private static void welcomeMail() throws IOException {
         Path dir = Files.createTempDirectory("welcome");
         Path file = dir.resolve("clock.dat");
@@ -144,6 +169,7 @@ public final class SponsorshipTest {
         }
         var file = Files.createTempFile("sponsorship", ".json");
         try {
+            configuredLetters(file);
             Files.writeString(file, "{\"playerSponsorship\":true}");
             var legacy = YukisakiConfig.load(file).sponsorship();
             check(legacy.enabled() && !legacy.secondary() && legacy.ranksFile() == null, "Standalone");

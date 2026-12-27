@@ -38,6 +38,7 @@ public final class PlayerSponsorship {
     private static final Map<MinecraftServer, PlayerSponsorship> servers = new HashMap<>();
 
     private final boolean secondary;
+    private final YukisakiConfig.WelcomeLetters welcomeMail;
     private final RankFile file;
     private final SponsorshipTime prepared;
     private final Set<UUID> shadowBans;
@@ -46,7 +47,9 @@ public final class PlayerSponsorship {
     private final Map<UUID, UUID> newcomers = new HashMap<>();
     private Map<UUID, PlayerRank> primary = Map.of();
 
-    private PlayerSponsorship(YukisakiConfig.Sponsorship cfg, MinecraftServer server) throws IOException {
+    private PlayerSponsorship(YukisakiConfig config, MinecraftServer server) throws IOException {
+        var cfg = config.sponsorship();
+        welcomeMail = config.welcomeMail();
         secondary = cfg.secondary();
         shadowBans = cfg.ranksFile() == null ? Set.of()
                 : RankFile.readShadowBans(cfg.ranksFile().resolveSibling("shadow-bans.txt"));
@@ -57,8 +60,8 @@ public final class PlayerSponsorship {
     @SubscribeEvent
     public static void start(ServerAboutToStartEvent event) {
         try {
-            var cfg = YukisakiConfig.load(YukisakiConfig.mainFile(FMLPaths.CONFIGDIR.get())).sponsorship();
-            if (cfg.enabled()) servers.put(event.getServer(), new PlayerSponsorship(cfg, event.getServer()));
+            var cfg = YukisakiConfig.load(YukisakiConfig.mainFile(FMLPaths.CONFIGDIR.get()));
+            if (cfg.sponsorship().enabled()) servers.put(event.getServer(), new PlayerSponsorship(cfg, event.getServer()));
         } catch (IOException error) {
             if (event.getServer().isDedicatedServer())
                 throw new IllegalStateException("Cannot load player sponsorship configuration", error);
@@ -171,7 +174,7 @@ public final class PlayerSponsorship {
     private void tryDeliverWelcomeMail(ServerPlayer player, SponsorshipTime clock, CompoundTag record) {
         if (secondary || file == null || shadowBans.contains(player.getUUID())) return;
         clock.tryWelcome(record, returning -> net.minecraftforge.fml.ModList.get().isLoaded("email")
-                && WelcomeMail.deliver(player, returning));
+                && WelcomeMail.deliver(player, returning ? welcomeMail.returning() : welcomeMail.newcomer()));
     }
 
     private void reconcile(ServerPlayer player, CompoundTag record) {

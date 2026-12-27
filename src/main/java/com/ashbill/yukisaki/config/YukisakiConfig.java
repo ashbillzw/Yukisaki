@@ -1,16 +1,59 @@
 package com.ashbill.yukisaki.config;
 
+import com.google.gson.Gson;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
+import com.mojang.logging.LogUtils;
 import java.io.IOException;
 import java.io.Reader;
+import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.util.List;
 
 public record YukisakiConfig(boolean railwayDataProtection, String railwayTempArchive, Sponsorship sponsorship,
-                               boolean meituan, boolean tabPerformance, GameMenu gameMenu, String maintenanceReason) {
+                               boolean meituan, boolean tabPerformance, GameMenu gameMenu, String maintenanceReason,
+                               WelcomeLetters welcomeMail) {
     private static final String MAIN_FILE = "yukisaki.json";
+
+    public record Attachment(String item, String book, BigDecimal count) {
+        private boolean valid() {
+            if (count == null) return false;
+            int size = count.intValueExact();
+            if (book != null) return item == null && !book.isBlank() && size == 1;
+            return item != null && !item.isBlank() && size > 0 && size <= 64;
+        }
+    }
+
+    public record Letter(String title, String sender, List<String> body, List<Attachment> attachments) {
+        private static final Gson GSON = new Gson();
+
+        private static Letter parse(JsonObject letters, String key) {
+            try {
+                var letter = GSON.fromJson(letters.get(key), Letter.class);
+                if (letter != null && letter.title != null && !letter.title.isBlank()
+                        && letter.sender != null && !letter.sender.isBlank()
+                        && letter.body != null && !letter.body.isEmpty() && !letter.body.contains(null)
+                        && letter.attachments != null && !letter.attachments.isEmpty()
+                        && letter.attachments.stream().allMatch(a -> a != null && a.valid())) return letter;
+            } catch (JsonParseException | ArithmeticException ignored) {}
+            LogUtils.getLogger().warn("Missing or invalid welcomeMail.{}; delivery deferred", key);
+            return null;
+        }
+    }
+
+    public record WelcomeLetters(Letter newcomer, Letter returning) {
+        private static final WelcomeLetters OFF = new WelcomeLetters(null, null);
+
+        private static WelcomeLetters parse(JsonElement value, Sponsorship sponsorship) {
+            if (sponsorship.secondary() || sponsorship.ranksFile() == null) return OFF;
+            var letters = value != null && value.isJsonObject() ? value.getAsJsonObject() : new JsonObject();
+            return new WelcomeLetters(Letter.parse(letters, "newcomer"), Letter.parse(letters, "returning"));
+        }
+    }
 
     public record GameMenu(int probeIntervalMs, int probeTimeoutMs, int inactiveTimeoutMs) {
         public static final GameMenu DEFAULT = new GameMenu(1000, 5000, 2500);
@@ -41,9 +84,10 @@ public record YukisakiConfig(boolean railwayDataProtection, String railwayTempAr
         }
     }
 
-    public static final YukisakiConfig DEFAULT = new YukisakiConfig(false, null, Sponsorship.OFF, false, false, GameMenu.DEFAULT, "");
+    public static final YukisakiConfig DEFAULT = new YukisakiConfig(false, null, Sponsorship.OFF,
+            false, false, GameMenu.DEFAULT, "", WelcomeLetters.OFF);
 
-    private static int milliseconds(com.google.gson.JsonObject object, String key, int fallback) {
+    private static int milliseconds(JsonObject object, String key, int fallback) {
         JsonElement value = object.get(key);
         if (value == null) return fallback;
         try {
@@ -52,14 +96,14 @@ public record YukisakiConfig(boolean railwayDataProtection, String railwayTempAr
                 if (parsed > 0) return parsed;
             }
         } catch (ArithmeticException | NumberFormatException ignored) {}
-        com.mojang.logging.LogUtils.getLogger().warn("Ignoring invalid gameMenu.{}; using {} ms", key, fallback);
+        LogUtils.getLogger().warn("Ignoring invalid gameMenu.{}; using {} ms", key, fallback);
         return fallback;
     }
 
     private static GameMenu gameMenu(JsonElement element) {
         if (element == null) return GameMenu.DEFAULT;
         if (!element.isJsonObject()) {
-            com.mojang.logging.LogUtils.getLogger().warn("Ignoring non-object gameMenu configuration");
+            LogUtils.getLogger().warn("Ignoring non-object gameMenu configuration");
             return GameMenu.DEFAULT;
         }
         var object = element.getAsJsonObject();
@@ -99,21 +143,23 @@ public record YukisakiConfig(boolean railwayDataProtection, String railwayTempAr
             var settings = root.getAsJsonObject();
             JsonElement option = settings.get("railwayDataProtection");
             if (option != null && (!option.isJsonPrimitive() || !option.getAsJsonPrimitive().isBoolean())) {
-                com.mojang.logging.LogUtils.getLogger().warn("Ignoring non-boolean railwayDataProtection in {}", path);
+                LogUtils.getLogger().warn("Ignoring non-boolean railwayDataProtection in {}", path);
                 option = null;
             }
             JsonElement archive = settings.get("railwayTempArchive");
             JsonElement reason = settings.get("maintenanceReason");
+            var sponsorship = Sponsorship.parse(settings.get("playerSponsorship"));
             return new YukisakiConfig(option != null && option.getAsBoolean(),
                     archive != null && archive.isJsonPrimitive() && archive.getAsJsonPrimitive().isString()
                             ? archive.getAsString() : null,
-                    Sponsorship.parse(settings.get("playerSponsorship")), enabled(settings.get("meituan")),
+                    sponsorship, enabled(settings.get("meituan")),
                     enabled(settings.get("tabPerformance")), gameMenu(settings.get("gameMenu")),
                     reason != null && reason.isJsonPrimitive() && reason.getAsJsonPrimitive().isString()
-                            ? reason.getAsString().strip() : "");
+                            ? reason.getAsString().strip() : "",
+                    WelcomeLetters.parse(settings.get("welcomeMail"), sponsorship));
         } catch (NoSuchFileException missing) {
             return DEFAULT;
-        } catch (com.google.gson.JsonParseException invalid) {
+        } catch (JsonParseException invalid) {
             throw new IOException("Invalid Yukisaki configuration: " + path, invalid);
         }
     }
