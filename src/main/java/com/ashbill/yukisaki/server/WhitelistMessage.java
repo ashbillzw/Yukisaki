@@ -13,6 +13,6 @@ public final class WhitelistMessage {
     public static Component withReason(Component result, String reason) {
         if (result == null || reason.isBlank() || !(result.getContents() instanceof TranslatableContents text)
                 || !"multiplayer.disconnect.not_whitelisted".equals(text.getKey())) return result;
-        return Component.translatableWithFallback("yukisaki.maintenance", "【维护中】%s", reason);
+        return Component.literal(reason);
     }
 }

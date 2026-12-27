@@ -48,7 +48,35 @@ public final class GameMenuConfigTest {
         Files.createFile(file);
     }
 
+    private static void checkPack() throws Exception {
+        var root = Files.createTempDirectory("feedback-pack");
+        var game = Files.createDirectory(root.resolve(".minecraft"));
+        var marker = root.resolve("niijima-pack.json");
+        var local = game.resolve("niijima-pack.json");
+        var cfg = root.resolve("instance.cfg");
+        try {
+            Files.writeString(marker, "{\"pack-id\":\"219\",\"displayVersion\":\"v1.6.beta03\"}");
+            if (NiijimaPack.Info.read(game).packId() != null) throw new AssertionError("Unrelated parent");
+            Files.createFile(cfg);
+            if (!NiijimaPack.Info.read(game).equals(new NiijimaPack.Info("v1.6.beta03", "219", "master")))
+                throw new AssertionError("Prism marker");
+            Files.writeString(local, "{\"pack-id\":\"3\",\"channel\":\"admin\",\"displayVersion\":\"v1.6.beta03.a\"}");
+            if (!NiijimaPack.Info.read(game).equals(new NiijimaPack.Info("v1.6.beta03.a", "3", "admin")))
+                throw new AssertionError("Local marker takes priority");
+            Files.writeString(local, "{\"displayVersion\":\"v1.6\"}");
+            if (!NiijimaPack.Info.read(game).equals(new NiijimaPack.Info("v1.6", null, null)))
+                throw new AssertionError("No invented registration");
+            for (String invalid : new String[] {"{", "{\"pack-id\":1}", "{\"pack-id\":\"18446744073709551616\"}"}) {
+                Files.writeString(local, invalid);
+                if (NiijimaPack.Info.read(game).packId() != null) throw new AssertionError("Invalid marker");
+            }
+        } finally {
+            for (var path : java.util.List.of(local, marker, cfg, game, root)) Files.deleteIfExists(path);
+        }
+    }
+
     public static void main(String[] args) throws Exception {
+        checkPack();
         var dir = Files.createTempDirectory("yukisaki-settings");
         var single = dir.resolve("trainresync.json");
         var oldMain = dir.resolve("trainresync/trainresync.json");

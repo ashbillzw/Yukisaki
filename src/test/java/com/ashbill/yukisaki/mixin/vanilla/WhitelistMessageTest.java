@@ -21,9 +21,10 @@ public final class WhitelistMessageTest {
                     Component.translatable("multiplayer.disconnect.banned"),
                     Component.translatable("multiplayer.disconnect.server_full")})
                 if (withReason(other, reason) != other) throw new AssertionError("Changed unrelated result");
-            Component message = withReason(denied, reason);
-            if (!"【维护中】1.6服务端测试。".equals(message.getString())) throw new AssertionError(message);
-            System.out.println(message.getString());
+            for (String text : new String[] {reason, "【维护中】1.6部署中", "【测试中】1.6内测中"}) {
+                Component message = withReason(denied, text);
+                if (!Component.literal(text).equals(message)) throw new AssertionError(message);
+            }
         } finally {
             Files.deleteIfExists(file);
         }

@@ -2,6 +2,7 @@ package com.ashbill.yukisaki.client;
 
 import com.cinemamod.mcef.MCEF;
 import com.ashbill.yukisaki.config.Endpoints;
+import com.ashbill.yukisaki.config.NiijimaPack;
 import com.ashbill.yukisaki.config.YukisakiConfig;
 import com.google.gson.JsonObject;
 import net.minecraft.client.Minecraft;
@@ -141,10 +142,17 @@ public final class GameMenuStatus {
                         }
                         return true;
                     }
-                    if ("playerName".equals(request)) {
+                    if ("playerName".equals(request) || "feedbackPack".equals(request)) {
                         if (persistent || !isFeedbackForm(frame)) return false;
                         JsonObject result = new JsonObject();
-                        result.addProperty("name", Minecraft.getInstance().getUser().getName());
+                        if ("playerName".equals(request)) {
+                            result.addProperty("name", Minecraft.getInstance().getUser().getName());
+                        } else {
+                            var pack = NiijimaPack.CURRENT;
+                            if (pack.displayVersion() != null) result.addProperty("displayVersion", pack.displayVersion());
+                            if (pack.packId() != null) result.addProperty("pack-id", pack.packId());
+                            if (pack.channel() != null) result.addProperty("channel", pack.channel());
+                        }
                         callback.success(result.toString());
                         return true;
                     }
