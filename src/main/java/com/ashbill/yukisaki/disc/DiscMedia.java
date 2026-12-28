@@ -52,7 +52,7 @@ final class DiscMedia {
         body.addProperty("voice", voice);
         body.addProperty("input", text);
         body.addProperty("response_format", "wav");
-        HttpRequest request = request("/v1/audio/speech").timeout(Duration.ofSeconds(100))
+        HttpRequest request = request("/v1/audio/speech").timeout(Duration.ofSeconds(180))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body.toString())).build();
         HttpResponse<byte[]> response = client.send(request, HttpResponse.BodyHandlers.ofByteArray());
