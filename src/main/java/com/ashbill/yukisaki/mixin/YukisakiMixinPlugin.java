@@ -72,7 +72,11 @@ public class YukisakiMixinPlugin implements IMixinConfigPlugin {
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
         LoadingModList mods = LoadingModList.get();
         String prefix = "com.ashbill.yukisaki.mixin.";
+        if (mixinClassName.startsWith(prefix + "music."))
+            return hasMods(mods, "touhou_little_maid") && hasVersion(mods, "netmusic", "1.5.2-forge+mc1.20.1");
         if (mixinClassName.equals(prefix + "client.ComputerMenuScreenMixin") || mixinClassName.equals(prefix + "DiscPlaybackMixin")) return hasMods(mods, "netmusic");
+        if (mixinClassName.equals(prefix + "picturesign.SignBoundsMixin")) return hasMods(mods, "picturesign");
+        if (mixinClassName.startsWith(prefix + "picturesign.")) return hasMods(mods, "picturesign", "create");
         if (mixinClassName.equals(prefix + "client.BackgroundLaunchMixin"))
             return Boolean.getBoolean("niijima.background");
         if (mixinClassName.equals(prefix + "client.MaidStorageScrollMixin")) {

@@ -1,92 +1,141 @@
 package com.ashbill.yukisaki.schedule.music;
 
 import com.ashbill.yukisaki.compat.vvvf.TrainSoundPoint;
-import com.github.tartaricacid.netmusic.client.audio.MusicPlayManager;
 import com.github.tartaricacid.netmusic.client.audio.NetMusicSound;
 import com.simibubi.create.CreateClient;
-import com.simibubi.create.content.trains.entity.Train;
-import java.lang.ref.WeakReference;
+import java.net.MalformedURLException;
+import java.net.URI;
 import java.net.URL;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
-import java.util.WeakHashMap;
-import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.resources.sounds.Sound;
 import net.minecraft.client.sounds.AudioStream;
 import net.minecraft.client.sounds.SoundBufferLibrary;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundSource;
-import org.apache.commons.io.IOUtils;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.TickEvent;
 
 final class TrainDiscSound extends NetMusicSound {
-    // The sound engine owns the streams. Retain neither old worlds nor finished sounds here.
-    private static final Map<UUID, WeakReference<TrainDiscSound>> playing = new WeakHashMap<>();
-    private final Train train;
-    private final ClientLevel level;
-    private int ticksLeft;
+    private static final Map<UUID, Session> sessions = new HashMap<>();
+    private final Session session;
+    private volatile boolean cancelled;
+
+    static void register() {
+        MinecraftForge.EVENT_BUS.addListener(TrainDiscSound::clientTick);
+    }
 
     static void stop(UUID trainId) {
-        var old = playing.remove(trainId);
-        var previous = old == null ? null : old.get();
-        if (previous != null) {
-            previous.stop();
-            Minecraft.getInstance().getSoundManager().stop(previous);
+        var old = sessions.remove(trainId);
+        if (old != null) old.close();
+    }
+
+    static void play(TrainDiscPacket packet, long elapsed, boolean synced) {
+        stop(packet.trainId());
+        var mc = Minecraft.getInstance();
+        if (mc.level == null) return;
+        try {
+            var session = new Session(packet, mc, elapsed, synced, URI.create(packet.url()).toURL());
+            sessions.put(packet.trainId(), session);
+            if (!session.update(mc)) stop(packet.trainId());
+        } catch (MalformedURLException invalid) {
+            // Do not retry a malformed cue.
         }
     }
 
-    static void play(TrainDiscPacket packet) {
-        stop(packet.trainId());
+    private static void clientTick(TickEvent.ClientTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || sessions.isEmpty()) return;
         var mc = Minecraft.getInstance();
-        Train train = CreateClient.RAILWAYS.trains.get(packet.trainId());
-        if (train == null || train.invalid || mc.level == null
-                || mc.options.getSoundSourceVolume(SoundSource.MASTER) == 0
-                || mc.options.getSoundSourceVolume(SoundSource.RECORDS) == 0) return;
-        var source = TrainSoundPoint.get(train);
-        if (source == null || source.distance() > TrainDiscPacket.RANGE) return;
-        MusicPlayManager.play(packet.url(), packet.name(), url ->
-                new TrainDiscSound(train, source, url, packet.seconds()));
+        sessions.values().removeIf(session -> {
+            if (session.update(mc)) return false;
+            session.close();
+            return true;
+        });
     }
 
-    private TrainDiscSound(Train train, TrainSoundPoint source, URL url, int seconds) {
-        super(BlockPos.containing(source.location()), url, seconds, null);
-        this.train = train;
-        level = Minecraft.getInstance().level;
-        ticksLeft = seconds * 20 + 50;
+    // Retain the cue even when the carriage has not arrived on this client yet.
+    private static final class Session {
+        final TrainDiscPacket song;
+        final ClientLevel level;
+        final URL url;
+        final DiscPlayback playback;
+        final long start;
+        volatile long elapsed;
+        TrainDiscSound sound;
+        boolean announced;
+
+        Session(TrainDiscPacket song, Minecraft mc, long elapsed, boolean synced, URL url) {
+            this.song = song;
+            this.level = mc.level;
+            this.url = url;
+            this.playback = new DiscPlayback(song.seconds(), synced);
+            this.start = clock(mc) - elapsed;
+        }
+
+        private long clock(Minecraft mc) {
+            return mc.isLocalServer() ? level.getGameTime() * 50L : Util.getMillis();
+        }
+
+        boolean update(Minecraft mc) {
+            if (mc.level != level) return false;
+            elapsed = Math.max(elapsed, clock(mc) - start);
+            var train = CreateClient.RAILWAYS.trains.get(song.trainId());
+            var point = train == null || train.invalid ? null : TrainSoundPoint.get(train);
+            boolean audible = point != null && point.distance() <= TrainDiscPacket.RANGE
+                    && mc.options.getSoundSourceVolume(SoundSource.MASTER) > 0
+                    && mc.options.getSoundSourceVolume(SoundSource.RECORDS) > 0;
+            var manager = mc.getSoundManager();
+            boolean active = sound != null && !sound.isStopped() && manager.isActive(sound);
+            switch (playback.update(elapsed, audible, sound != null, active)) {
+                case END -> { return false; }
+                case WAIT -> {}
+                case MUTE -> sound.volume = 0;
+                case RELEASE -> close();
+                case FOLLOW -> sound.moveTo(point);
+                case OPEN -> {
+                    sound = new TrainDiscSound(this, point);
+                    manager.play(sound);
+                    if (!announced) mc.gui.setNowPlaying(Component.literal(song.name()));
+                    announced = true;
+                }
+            }
+            return true;
+        }
+
+        void close() {
+            if (sound != null) {
+                sound.cancelled = true;
+                sound.stop();
+                Minecraft.getInstance().getSoundManager().stop(sound);
+                sound = null;
+            }
+        }
+    }
+
+    private TrainDiscSound(Session session, TrainSoundPoint source) {
+        super(BlockPos.containing(source.location()), session.url, session.song.seconds(), null);
+        this.session = session;
         moveTo(source);
-        playing.put(train.id, new WeakReference<>(this));
     }
 
     @Override
     public CompletableFuture<AudioStream> getStream(SoundBufferLibrary buffers, Sound sound, boolean loop) {
-        var mc = Minecraft.getInstance();
-        // A late network response must not attach to a channel after a replacement or world change.
-        return super.getStream(buffers, sound, loop).thenApplyAsync(stream -> {
-            if (isStopped() || mc.level != level || !mc.getSoundManager().isActive(this)) {
-                IOUtils.closeQuietly(stream);
-                throw new CancellationException();
-            }
-            return stream;
-        }, mc);
+        return DiscStream.play(this, this::stop, session.url, () -> session.elapsed,
+                () -> cancelled || session.elapsed >= session.song.seconds() * 1000L,
+                () -> super.getStream(buffers, sound, loop));
     }
 
-    // The block player's tick would stop if no music player block exists at the initial position.
-    // Leave loading, decoding, streaming, sound category and distance attenuation to Net Music.
-    @Override
-    public void tick() {
-        if (--ticksLeft <= 0 || level != Minecraft.getInstance().level || train.invalid
-                || CreateClient.RAILWAYS.trains.get(train.id) != train) {
-            stop();
-            return;
-        }
-        var source = TrainSoundPoint.get(train);
-        if (source == null || source.distance() > TrainDiscPacket.RANGE) stop();
-        else moveTo(source);
-    }
+    // The session follows the nearest carriage each client tick. Never run the block player's tick.
+    @Override public void tick() {}
 
     private void moveTo(TrainSoundPoint source) {
+        volume = 4;
         x = source.location().x;
         y = source.location().y;
         z = source.location().z;

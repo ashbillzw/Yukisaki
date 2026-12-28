@@ -7,6 +7,9 @@
   "plugin": "com.ashbill.yukisaki.mixin.YukisakiMixinPlugin",
   "mixins": [
     "DiscPlaybackMixin",
+    "music.SongMessage",
+    "music.MaidSource",
+    "music.MusicBroadcastMixin",
     "create.TrainMapStatusAccessor",
     "AutoRestartTaskMixin",
     "cauldron.AbstractCauldronBlockMixin",
@@ -106,6 +109,10 @@
     "vanilla.DedicatedServerRconMixin"
   ],
   "client": [
+    "music.SoundClock",
+    "picturesign.SignBoundsMixin",
+    "picturesign.ContraptionBoundsMixin",
+    "picturesign.ContraptionFrameMixin",
     "client.ComputerMenuScreenMixin",
     "create.SoapFanMixin",
     "create.TrainMapGraphMixin",

@@ -52,6 +52,9 @@ public class YukisakiMod {
         TrainMapSync.init();
         boolean music = mods.isLoaded("netmusic");
         if (music) DiscNetwork.init();
+        if (music && mods.isLoaded("touhou_little_maid") && mods.getModContainerById("netmusic")
+                .orElseThrow().getModInfo().getVersion().toString().equals("1.5.2-forge+mc1.20.1"))
+            com.ashbill.yukisaki.schedule.music.MusicBroadcast.register();
         bus.addListener((FMLCommonSetupEvent event) -> {
             event.enqueueWork(DoorInstruction::register);
             if (music) event.enqueueWork(PlayDiscInstruction::register);

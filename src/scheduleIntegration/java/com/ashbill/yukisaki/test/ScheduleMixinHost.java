@@ -46,6 +46,21 @@ public final class ScheduleMixinHost {
         if (!missing.isEmpty()) throw new AssertionError("Missing EnRoutePanel calls: " + missing);
     }
 
+    private static void checkMusic(String name, String... hooks) throws IOException {
+        var node = new org.objectweb.asm.tree.ClassNode();
+        new org.objectweb.asm.ClassReader(transform("com.github.tartaricacid.netmusic." + name)).accept(node, 0);
+        var missing = new ArrayList<>(List.of(hooks));
+        for (var method : node.methods) {
+            missing.remove(method.name);
+            for (var insn : method.instructions)
+                if (insn instanceof org.objectweb.asm.tree.MethodInsnNode call
+                        && call.owner.equals("com/ashbill/yukisaki/schedule/music/MusicBroadcast"))
+                    missing.remove(call.name);
+        }
+        if (!missing.isEmpty()) throw new AssertionError(name + " missing: " + missing);
+        System.out.println("Verified Net Music mixins: " + name);
+    }
+
     public static void main(String[] args) throws Exception {
         // Supply the mod list used by the production config plugin in this isolated JVM.
         FMLPaths.loadAbsolutePaths(Path.of("").toAbsolutePath());
@@ -98,6 +113,13 @@ public final class ScheduleMixinHost {
                 transform("com.simibubi.create.content.trains.entity.Train");
                 HeatReadTest.run();
                 VvvfWeavingTest.run();
+                checkMusic("network.NetworkHandler", "route");
+                checkMusic("network.message.MusicToClientMessage", "yukisaki$getTimeSecond", "yukisaki$getUrl",
+                        "yukisaki$getRawUrl", "yukisaki$getSongName");
+                checkMusic("compat.tlm.message.MaidMusicToClientMessage", "yukisaki$getEntityId", "yukisaki$getUrl",
+                        "yukisaki$getTimeSecond", "yukisaki$getRawUrl", "yukisaki$getSongName");
+                checkMusic("compat.tlm.message.MaidStopMusicMessage", "yukisaki$getEntityId");
+                checkMusic("client.audio.NetMusicSound", "yukisaki$setElapsedTicks");
                 for (String type : List.of("ScheduleScreen", "destination.ChangeThrottleInstruction")) {
                     String target = "com.simibubi.create.content.trains.schedule." + type;
                     byte[] gui = transform(target);

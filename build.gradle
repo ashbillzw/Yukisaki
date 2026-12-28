@@ -168,6 +168,7 @@ def ruleTests = [
     discIndexTest: 'disc.DiscIndexTest',
     worldTimeCommandsTest: 'time.WorldTimeCommandsTest',
     trainMovementTest: 'schedule.TrainMovementTest',
+    trainDiscTest: 'schedule.music.TrainDiscTest',
     scheduleRuntimeTest: 'mixin.create.ScheduleRuntimeMixinTest'
 ]
 ruleTests.each { taskName, entryPoint ->
@@ -202,9 +203,10 @@ tasks.register('plainCreateSchedule', JavaExec) {
             args tasks.jarJar.archiveFile.get().asFile, createJar, forge_version, minecraft_version
             if (withAudio) {
                 def audioMods = classpath.files.findAll {
-                    it.name.startsWith('create_vvvf_simulator-') || it.name.startsWith('vvvf_simulator_lib-')
+                    it.name.startsWith('create_vvvf_simulator-') || it.name.startsWith('vvvf_simulator_lib-') ||
+                        it.name.startsWith('netmusic-') || it.name.startsWith('touhoulittlemaid-')
                 }
-                assert audioMods.size() == 2
+                assert audioMods.size() == 4
                 args audioMods
             }
         }
