@@ -11,6 +11,7 @@ import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import java.util.function.LongSupplier;
@@ -33,6 +34,15 @@ final class DiscStream implements AudioStream {
     private volatile boolean done;
     private volatile IOException failure;
 
+    // SoundEngine allocates a channel before getStream, but only attaches successful results.
+    // An empty stream lets OpenAL leave INITIAL and release the channel without playing audio.
+    static final AudioStream END = new AudioStream() {
+        private final AudioFormat format = new AudioFormat(44100, 16, 1, true, false);
+        @Override public AudioFormat getFormat() { return format; }
+        @Override public ByteBuffer read(int size) { return null; }
+        @Override public void close() {}
+    };
+
     static CompletableFuture<AudioStream> play(AbstractTickableSoundInstance instance, Runnable stop,
             URL url, LongSupplier elapsed, BooleanSupplier cancelled, Supplier<CompletableFuture<AudioStream>> original) {
         var mc = Minecraft.getInstance();
@@ -41,15 +51,20 @@ final class DiscStream implements AudioStream {
         CompletableFuture<AudioStream> input = join
                 ? CompletableFuture.supplyAsync(() -> open(url, GeneralConfig.ENABLE_STEREO.get() ? 1 : 2,
                         elapsed, cancelled), Util.ioPool()) : original.get();
-        return input.handleAsync((audio, error) -> {
-            if (error != null || cancelled.getAsBoolean() || instance.isStopped() || mc.level != level
-                    || !mc.getSoundManager().isActive(instance)) {
-                IOUtils.closeQuietly(audio);
-                stop.run();
-                throw new CancellationException();
-            }
-            return audio;
-        }, mc);
+        return deliver(input, () -> cancelled.getAsBoolean() || instance.isStopped() || mc.level != level
+                || !mc.getSoundManager().isActive(instance), stop, mc);
+    }
+
+    static CompletableFuture<AudioStream> deliver(CompletableFuture<AudioStream> input,
+            BooleanSupplier cancelled, Runnable stop, Executor executor) {
+        var channel = new CompletableFuture<AudioStream>();
+        input.whenCompleteAsync((audio, error) -> {
+            if (error == null && audio != null && !cancelled.getAsBoolean() && channel.complete(audio)) return;
+            channel.complete(END);
+            stop.run();
+            IOUtils.closeQuietly(audio);
+        }, executor);
+        return channel;
     }
 
     static DiscStream open(URL url, int channels, LongSupplier position, BooleanSupplier cancelled) {

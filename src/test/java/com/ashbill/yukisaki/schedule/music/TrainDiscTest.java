@@ -8,6 +8,8 @@ import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
+import net.minecraft.client.sounds.AudioStream;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
 import javax.sound.sampled.AudioFormat;
@@ -29,6 +31,7 @@ public final class TrainDiscTest {
 
     private static void check() throws Exception {
         checkSources();
+        checkStreamRelease();
         var events = new ArrayList<String>();
         BiConsumer<String, Long> play = (who, ms) -> events.add(who + "+" + ms);
         var song = new DiscAudience<String>(1000, 60);
@@ -93,6 +96,29 @@ public final class TrainDiscTest {
             throw new AssertionError("late decode not cancelled");
         } catch (CancellationException expected) {}
         System.out.println("Disc snapshots, audiences, re-entry, bounded recovery, seek, buffering, EOF and cancellation passed");
+    }
+
+    private static void checkStreamRelease() throws Exception {
+        var stops = new AtomicInteger();
+        for (int i = 0; i < 3; i++) {
+            var failed = DiscStream.deliver(CompletableFuture.failedFuture(new java.io.IOException("404")),
+                    () -> false, stops::incrementAndGet, Runnable::run);
+            if (failed.join() != DiscStream.END || failed.join().read(1024) != null) throw new AssertionError();
+        }
+        if (stops.get() != 3) throw new AssertionError("failed attempts still live");
+
+        var request = new CompletableFuture<AudioStream>();
+        var cancelled = DiscStream.deliver(request, () -> false, stops::incrementAndGet, Runnable::run);
+        cancelled.complete(DiscStream.END); // Eject before the decoder returns.
+        var late = new DiscStream(pcm(), () -> 0, () -> false);
+        request.complete(late);
+        if (cancelled.join() != DiscStream.END || late.read(1024) != null) throw new AssertionError("late audio");
+
+        try (var normal = new DiscStream(pcm(), () -> 0, () -> false)) {
+            var channel = DiscStream.deliver(CompletableFuture.completedFuture(normal),
+                    () -> false, stops::incrementAndGet, Runnable::run);
+            if (channel.join() != normal || stops.get() != 4) throw new AssertionError("new playback lost");
+        }
     }
 
     private static void checkSources() {

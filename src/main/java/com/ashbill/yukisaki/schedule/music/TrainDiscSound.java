@@ -26,6 +26,7 @@ final class TrainDiscSound extends NetMusicSound {
     private static final Map<UUID, Session> sessions = new HashMap<>();
     private final Session session;
     private volatile boolean cancelled;
+    private CompletableFuture<AudioStream> opening;
 
     static void register() {
         MinecraftForge.EVENT_BUS.addListener(TrainDiscSound::clientTick);
@@ -112,6 +113,7 @@ final class TrainDiscSound extends NetMusicSound {
             if (sound != null) {
                 sound.cancelled = true;
                 sound.stop();
+                if (sound.opening != null) sound.opening.complete(DiscStream.END);
                 Minecraft.getInstance().getSoundManager().stop(sound);
                 sound = null;
             }
@@ -126,9 +128,10 @@ final class TrainDiscSound extends NetMusicSound {
 
     @Override
     public CompletableFuture<AudioStream> getStream(SoundBufferLibrary buffers, Sound sound, boolean loop) {
-        return DiscStream.play(this, this::stop, session.url, () -> session.elapsed,
+        opening = DiscStream.play(this, this::stop, session.url, () -> session.elapsed,
                 () -> cancelled || session.elapsed >= session.song.seconds() * 1000L,
                 () -> super.getStream(buffers, sound, loop));
+        return opening;
     }
 
     // The session follows the nearest carriage each client tick. Never run the block player's tick.

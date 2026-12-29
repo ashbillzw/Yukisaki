@@ -43,6 +43,7 @@ final class MusicListener {
     private final DiscPlayback playback;
     private volatile AbstractTickableSoundInstance sound;
     private volatile long elapsed;
+    private CompletableFuture<AudioStream> opening;
     private long checkAt;
     private boolean announced;
     private CompletableFuture<LyricRecord> lyrics;
@@ -130,6 +131,15 @@ final class MusicListener {
             if (lyrics == null) lyrics = loadLyrics();
             if (!lyrics.isDone()) return;
             sound = new NetMusicSound(cue.source().block(), url, cue.seconds(), lyrics.getNow(null)) {
+                @Override public void tick() {
+                    // Upstream emits notes before checking the block and the playback flag.
+                    if (block.isRemoved() || !block.isPlay()) {
+                        stop();
+                        return;
+                    }
+                    if (playing(this)) super.tick();
+                }
+
                 @Override public CompletableFuture<AudioStream> getStream(SoundBufferLibrary buffers, Sound s, boolean loop) {
                     return stream(this, this::stop, () -> super.getStream(buffers, s, loop));
                 }
@@ -137,6 +147,10 @@ final class MusicListener {
             ((SoundClock) sound).yukisaki$setElapsedTicks((int) (elapsed / 50));
         } else {
             sound = new MaidNetMusicSound(maid, url, cue.seconds()) {
+                @Override public void tick() {
+                    if (playing(this)) super.tick();
+                }
+
                 @Override public CompletableFuture<AudioStream> getStream(SoundBufferLibrary buffers, Sound s, boolean loop) {
                     return stream(this, this::stop, () -> super.getStream(buffers, s, loop));
                 }
@@ -161,15 +175,25 @@ final class MusicListener {
         }, Util.ioPool()).completeOnTimeout(null, 2, java.util.concurrent.TimeUnit.SECONDS);
     }
 
+    private boolean playing(AbstractTickableSoundInstance instance) {
+        return sound == instance && !instance.isStopped() && opening != null
+                && opening.getNow(DiscStream.END) != DiscStream.END;
+    }
+
     private CompletableFuture<AudioStream> stream(AbstractTickableSoundInstance instance, Runnable stop,
                                                    Supplier<CompletableFuture<AudioStream>> original) {
-        return DiscStream.play(instance, stop, url, () -> elapsed,
+        opening = DiscStream.play(instance, stop, url, () -> elapsed,
                 () -> instance != sound || elapsed >= cue.seconds() * 1000L, original);
+        return opening;
     }
 
     private void close() {
         var old = sound;
         sound = null;
+        if (opening != null) {
+            opening.complete(DiscStream.END);
+            opening = null;
+        }
         if (old != null) Minecraft.getInstance().getSoundManager().stop(old);
         if (block != null) block.lyricRecord = null;
     }
