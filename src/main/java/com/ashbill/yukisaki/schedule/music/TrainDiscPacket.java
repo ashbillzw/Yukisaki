@@ -146,7 +146,8 @@ public record TrainDiscPacket(UUID trainId, String url, String name, int seconds
                 broadcast.audience.clear(silence(train)::stopFor);
                 return true;
             }
-            if (broadcast.audience.finished(now)) return true;
+            // No late joins after the nominal end. Keep stop recipients while local buffers drain.
+            if (broadcast.audience.finished(now)) return broadcast.audience.tailFinished(now);
             broadcast.song.send(train, broadcast.audience, now, false);
             broadcast.audience.retire(now, silence(train)::stopFor);
             return false;

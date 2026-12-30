@@ -71,6 +71,7 @@
     "create.ElevatorRecallMixin",
     "create.RailwayWatchdogMixin",
     "create.RailwayDataStorageMixin",
+    "cookery.BlazeStoveMixin",
     "cookery.StockpotCarrierMixin",
     "inbox.InboxAdminMixin",
     "inbox.InboxPayoutMixin",
@@ -105,10 +106,22 @@
     "vvvf.ConfigsMixin"
   ],
   "server": [
+    "create.audit.ScheduleRemovalMixin",
+    "create.audit.ManualControlMixin",
+    "create.audit.ConductorScheduleMixin",
+    "create.audit.BurnerScheduleMixin",
+    "create.audit.StationScheduleMixin",
+    "railways.audit.CouplingScheduleMixin",
+    "railways.audit.WhistleFlagScheduleMixin",
+    "railways.audit.WhistleScheduleMixin",
+    "watut.IdleStateMixin",
+    "watut.SleepStatusMixin",
     "vanilla.PlayerListMixin",
     "vanilla.DedicatedServerRconMixin"
   ],
   "client": [
+    "cookery.CuttingBoardInteractionMixin",
+    "cookery.CuttingBoardJadeMixin",
     "music.SoundClock",
     "picturesign.SignBoundsMixin",
     "picturesign.ContraptionBoundsMixin",

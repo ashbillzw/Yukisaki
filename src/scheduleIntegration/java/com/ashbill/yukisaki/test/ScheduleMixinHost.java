@@ -34,6 +34,34 @@ public final class ScheduleMixinHost {
         return bytes;
     }
 
+    private static void checkSleepHook(String target, String... methods) throws IOException {
+        var node = new org.objectweb.asm.tree.ClassNode();
+        new org.objectweb.asm.ClassReader(transform(target)).accept(node, 0);
+        var missing = new ArrayList<>(List.of(methods));
+        for (var method : node.methods)
+            for (var insn : method.instructions)
+                if (insn instanceof org.objectweb.asm.tree.MethodInsnNode call && call.owner.equals(node.name)
+                        && (call.name.contains("yukisaki$activePlayers") || call.name.contains("yukisaki$refreshSleep")))
+                    missing.remove(method.name);
+        if (!missing.isEmpty()) throw new AssertionError(target + " missing sleep hooks: " + missing);
+        System.out.println("Verified sleep hooks: " + target);
+    }
+
+    private static void checkBlazeStove() throws IOException {
+        String target = "plus.dragons.createcentralkitchen.content.contraptions.blazeStove.BlazeStoveBlockEntity";
+        var node = new org.objectweb.asm.tree.ClassNode();
+        new org.objectweb.asm.ClassReader(transform(target)).accept(node, 0);
+        var calls = new ArrayList<String>();
+        for (var method : node.methods)
+            for (var insn : method.instructions)
+                if (insn instanceof org.objectweb.asm.tree.MethodInsnNode call
+                        && call.owner.equals("vectorwing/farmersdelight/common/utility/ItemUtils"))
+                    calls.add(call.name);
+        if (calls.contains("isInventoryEmpty") || !calls.containsAll(List.of("doesInventoryHaveItems", "dropItems")))
+            throw new AssertionError("Unexpected Blaze Stove calls: " + calls);
+        System.out.println("Verified Central Kitchen Blaze Stove: " + calls);
+    }
+
     private static void checkEditor(byte[] gui) {
         var node = new org.objectweb.asm.tree.ClassNode();
         new org.objectweb.asm.ClassReader(gui).accept(node, 0);
@@ -69,11 +97,9 @@ public final class ScheduleMixinHost {
         version.set(null, new VersionInfo(args[2], args[3], "", "net.minecraftforge"));
         var create = new ModFile(SecureJar.from(Path.of(args[1])), null, ModFileParser::modsTomlParser);
         var mods = new ArrayList<>(List.of(create));
-        boolean audio = args.length > 4;
-        if (audio) {
-            for (int i = 4; i < args.length; i++)
-                mods.add(new ModFile(SecureJar.from(Path.of(args[i])), null, ModFileParser::modsTomlParser));
-        }
+        boolean audio = args.length > 6;
+        for (int i = 4; i < args.length; i++)
+            mods.add(new ModFile(SecureJar.from(Path.of(args[i])), null, ModFileParser::modsTomlParser));
         LoadingModList.of(mods, mods.stream().flatMap(m -> m.getModInfos().stream()).map(ModInfo.class::cast).toList(), null);
 
         List<URL> urls = new ArrayList<>();
@@ -99,12 +125,11 @@ public final class ScheduleMixinHost {
             Launch.blackboard.put("Tweaks", new ArrayList<>());
             Thread.currentThread().setContextClassLoader(Launch.classLoader);
             MixinBootstrap.init();
-            if (audio) {
-                var side = org.spongepowered.asm.mixin.MixinEnvironment.Side.CLIENT;
-                org.spongepowered.asm.mixin.MixinEnvironment.getCurrentEnvironment().setSide(side);
-                org.spongepowered.asm.mixin.MixinEnvironment.getDefaultEnvironment().setSide(side);
-                Mixins.addConfiguration("create_vvvf_simulator.mixins.json");
-            }
+            var side = audio ? org.spongepowered.asm.mixin.MixinEnvironment.Side.CLIENT
+                    : org.spongepowered.asm.mixin.MixinEnvironment.Side.SERVER;
+            org.spongepowered.asm.mixin.MixinEnvironment.getCurrentEnvironment().setSide(side);
+            org.spongepowered.asm.mixin.MixinEnvironment.getDefaultEnvironment().setSide(side);
+            if (audio) Mixins.addConfiguration("create_vvvf_simulator.mixins.json");
             configs.forEach(Mixins::addConfiguration);
             new EnvironmentStateTweaker().getLaunchArguments();
 
@@ -112,6 +137,7 @@ public final class ScheduleMixinHost {
                 transform("com.simibubi.create.content.decoration.slidingDoor.SlidingDoorMovementBehaviour");
                 transform("com.simibubi.create.content.trains.entity.Train");
                 HeatReadTest.run();
+                checkBlazeStove();
                 VvvfWeavingTest.run();
                 checkMusic("network.NetworkHandler", "route");
                 checkMusic("network.message.MusicToClientMessage", "yukisaki$getTimeSecond", "yukisaki$getUrl",
@@ -128,13 +154,17 @@ public final class ScheduleMixinHost {
                 }
                 return;
             }
+            checkSleepHook("com.corosus.watut.PlayerStatusManagerServer", "handleIdleState");
+            checkSleepHook("net.minecraft.server.players.SleepStatus", "update", "areEnoughDeepSleeping");
             String pkg = "com.simibubi.create.content.trains.schedule.";
             Class<?> anchor = Class.forName(pkg + "ScheduleRuntime$State", false, ScheduleMixinHost.class.getClassLoader());
             var lookup = MethodHandles.privateLookupIn(anchor, MethodHandles.lookup());
             for (String target : List.of(pkg + "ScheduleEntry", pkg + "ScheduleRuntime")) {
                 lookup.defineClass(transform(target));
             }
+            ScheduleAuditRegression.checkHooks();
             ScheduleEntryRegression.run();
+            ScheduleAuditRegression.run();
         }
     }
 }

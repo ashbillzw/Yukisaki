@@ -74,7 +74,7 @@ final class MusicListener {
         this.cue = cue;
         this.url = url;
         this.start = clock(mc) - cue.elapsed();
-        this.playback = new DiscPlayback(cue.seconds(), true);
+        this.playback = new DiscPlayback(cue.seconds(), true, cue.elapsed());
     }
 
     private long clock(Minecraft mc) {
@@ -98,10 +98,13 @@ final class MusicListener {
         checkAt = elapsed + (sound == null ? 250 : 1000);
         // A cue can arrive before the block update or entity spawn.
         Vec3 position = locate();
-        boolean audible = position != null && mc.cameraEntity != null
-                && mc.cameraEntity.getEyePosition().distanceToSqr(position) <= 64 * 64
-                && mc.options.getSoundSourceVolume(SoundSource.MASTER) > 0
+        Vec3 source = position == null && cue.source().block() != null ? Vec3.atCenterOf(cue.source().block()) : position;
+        boolean enabled = mc.options.getSoundSourceVolume(SoundSource.MASTER) > 0
                 && mc.options.getSoundSourceVolume(SoundSource.RECORDS) > 0;
+        boolean located = source != null && mc.cameraEntity != null;
+        boolean near = located && mc.cameraEntity.getEyePosition().distanceToSqr(source) <= 64 * 64;
+        if (!enabled || (located && !near)) playback.missedStart();
+        boolean audible = enabled && near && position != null;
         boolean active = sound != null && !sound.isStopped() && mc.getSoundManager().isActive(sound);
         switch (playback.update(elapsed, audible, sound != null, active)) {
             case END -> { return false; }
@@ -144,7 +147,6 @@ final class MusicListener {
                     return stream(this, this::stop, () -> super.getStream(buffers, s, loop));
                 }
             };
-            ((SoundClock) sound).yukisaki$setElapsedTicks((int) (elapsed / 50));
         } else {
             sound = new MaidNetMusicSound(maid, url, cue.seconds()) {
                 @Override public void tick() {
@@ -182,8 +184,12 @@ final class MusicListener {
 
     private CompletableFuture<AudioStream> stream(AbstractTickableSoundInstance instance, Runnable stop,
                                                    Supplier<CompletableFuture<AudioStream>> original) {
-        opening = DiscStream.play(instance, stop, url, () -> elapsed,
-                () -> instance != sound || elapsed >= cue.seconds() * 1000L, original);
+        opening = DiscStream.play(instance, stop, url, () -> playback.position(elapsed),
+                () -> instance != sound || playback.expired(elapsed), original);
+        if (instance instanceof SoundClock clock)
+            opening.thenAccept(audio -> {
+                if (audio != DiscStream.END) clock.yukisaki$setElapsedTicks((int) (playback.position(elapsed) / 50));
+            });
         return opening;
     }
 

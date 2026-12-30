@@ -58,10 +58,7 @@ public final class CurrencyHud {
         }
         int right = width - 4;
         if (CurrencyBalance.clientBalance != 0) {
-            int left = drawAmount(graphics, terminal, CurrencyBalance.clientBalance, right);
-            right = left - 3 - mc.font.width("+");
-            graphics.drawString(mc.font, "+", right, 8, 0xffffff);
-            right -= 3;
+            right = drawAmount(graphics, terminal, CurrencyBalance.clientBalance, right) - 6;
         }
         drawAmount(graphics, spur, cash, right);
     }

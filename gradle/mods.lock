@@ -1,5 +1,6 @@
 # SHA-256  local filename  HTTPS source or containing JAR (listed first)
 67349bceeeeeb8adc807d886fd26544685a1e6095af0d4134d4de351e6afbbe6  CreateNumismatics-1.0.11+forge-mc1.20.1.jar  https://cdn.modrinth.com/data/Jdbbtt0i/versions/b0Dgh7jg/CreateNumismatics-1.0.11%2Bforge-mc1.20.1.jar
+39157f8d66b784496488bfb87dc3cd29ef123722bc371174a0f3137811ab14b5  create_central_kitchen-1.20.1-for-create-0.5.1.j-1.3.13.jar  https://cdn.modrinth.com/data/btq68HMO/versions/Bl1U5lSl/create_central_kitchen-1.20.1-for-create-0.5.1.j-1.3.13.jar
 34f03eb671ea1ca579b00c98e4541404cb96d1a292014aed9cc5eb45ad8afbce  FarmersDelight-1.20.1-1.3.4.jar  https://cdn.modrinth.com/data/R2OftAxM/versions/SiIpcZzM/FarmersDelight-1.20.1-1.3.4.jar
 e341c0034592648c91f9dd4e8f9409450e71a4f1549f3806ba2ec2f0c27d6834  Inbox-1.20.1-1.2.1-all.jar  https://cdn.modrinth.com/data/UWBX0pnL/versions/4b50gEjy/Inbox-1.20.1-1.2.1-all.jar
 a632c77975e5aedff6322b0072f8b0db3f5d4bf914df6bdcc87d1aea4d5f55f4  Jade-1.20.1-Forge-11.13.3.jar  https://cdn.modrinth.com/data/nvQzSEkH/versions/xJQHCmWJ/Jade-1.20.1-Forge-11.13.3.jar
@@ -30,3 +31,4 @@ dd2e5f41f6d847e8d54202a3449497195e42a1a14e4dff82a9291d1f2546651c  supplementarie
 a7f07c8d33036521c98e535bad0c17bcc886e7267331bdf1e3b25e3d24244437  watermedia-2.0.75.jar  https://cdn.modrinth.com/data/G922NeHS/versions/YeFu9g4R/watermedia-2.0.75.jar
 19a7291187e1074dac0ade56f95cdb84936e8563c55afdc0b86c90ea7cd80a9e  watut-forge-1.20.1-1.2.3.jar  https://cdn.modrinth.com/data/AtB5mHky/versions/GpiXMxvP/watut-forge-1.20.1-1.2.3.jar
 88c6d844163c95a94d92bc6d87d9011cc840bd6207c3099a81b113d4450a3f6b  xaeroworldmap-forge-1.20.1-1.47.0.jar  https://cdn.modrinth.com/data/NcUtCpym/versions/KtEupJvB/xaeroworldmap-forge-1.20.1-1.47.0.jar
+2ced4d219ce1f91e93a238a44d777524cd1681579def21c8f92c7a6b4b50fc6b  serverwarashi-1.20.1-2.1.1.3-all.jar  https://mediafilez.forgecdn.net/files/9028/822/serverwarashi-1.20.1-2.1.1.3-all.jar

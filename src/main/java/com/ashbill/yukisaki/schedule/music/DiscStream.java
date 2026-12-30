@@ -25,7 +25,7 @@ import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
 import net.minecraft.client.sounds.AudioStream;
 import org.apache.commons.io.IOUtils;
 
-/** Late join for finite tracks. Skip decoded frames, never guess a compressed byte offset. */
+/** Finite tracks. Skip decoded frames, never guess a compressed byte offset. */
 final class DiscStream implements AudioStream {
     private final AudioInputStream pcm;
     private final int blockSize;
@@ -47,8 +47,7 @@ final class DiscStream implements AudioStream {
             URL url, LongSupplier elapsed, BooleanSupplier cancelled, Supplier<CompletableFuture<AudioStream>> original) {
         var mc = Minecraft.getInstance();
         var level = mc.level;
-        boolean join = elapsed.getAsLong() > 100 && !BigMegaphoneUtil.isValidStreamUrl(url.toString());
-        CompletableFuture<AudioStream> input = join
+        CompletableFuture<AudioStream> input = !BigMegaphoneUtil.isValidStreamUrl(url.toString())
                 ? CompletableFuture.supplyAsync(() -> open(url, GeneralConfig.ENABLE_STEREO.get() ? 1 : 2,
                         elapsed, cancelled), Util.ioPool()) : original.get();
         return deliver(input, () -> cancelled.getAsBoolean() || instance.isStopped() || mc.level != level
@@ -98,7 +97,7 @@ final class DiscStream implements AudioStream {
         while (true) {
             if (cancelled.getAsBoolean()) throw new CancellationException();
             long remaining = (long) (position.getAsLong() * rate / 1000) * frame - skipped;
-            if (remaining <= 0 && (ready.size() >= 5 || done)) break;
+            if (remaining <= 0 && (ready.size() >= (skipped == 0 ? 4 : 5) || done)) break;
             if (ready.isEmpty() && remaining >= blockSize && !done) {
                 int read = pcm.readNBytes(scratch, 0, blockSize);
                 if (read < blockSize) throw new EOFException("Disc ended before join");

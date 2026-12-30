@@ -8,6 +8,7 @@ import java.util.function.Consumer;
 /** One resolved track. A listener is notified only on entry, departure or replacement. */
 final class DiscAudience<P> {
     static final int GRACE_MS = 10_000;
+    static final int TAIL_MS = 2500;
     private final Map<P, Long> heard = new HashMap<>();
     private final long started;
     private final long duration;
@@ -20,6 +21,10 @@ final class DiscAudience<P> {
 
     boolean finished(long now) {
         return now - started >= duration;
+    }
+
+    boolean tailFinished(long now) {
+        return now - started >= duration + TAIL_MS;
     }
 
     void countOnce(Runnable recordPlay) {

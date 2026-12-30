@@ -31,6 +31,7 @@ public final class TrainDiscTest {
 
     private static void check() throws Exception {
         checkSources();
+        checkIntro();
         checkStreamRelease();
         var events = new ArrayList<String>();
         BiConsumer<String, Long> play = (who, ms) -> events.add(who + "+" + ms);
@@ -52,7 +53,7 @@ public final class TrainDiscTest {
             throw new AssertionError(events);
         if (!song.finished(61_000) || song.finished(60_999)) throw new AssertionError();
 
-        var listener = new DiscPlayback(60, true);
+        var listener = new DiscPlayback(60, true, 2000);
         expect(WAIT, listener.update(2000, false, false, false)); // carriage not loaded yet
         expect(OPEN, listener.update(3000, true, false, false));
         expect(MUTE, listener.update(4000, false, true, true));
@@ -68,9 +69,9 @@ public final class TrainDiscTest {
         expect(WAIT, listener.update(27999, true, false, false));
         expect(OPEN, listener.update(28000, true, false, false));
         expect(END, listener.update(32000, true, true, false));
-        expect(END, new DiscPlayback(10, true).update(9100, true, true, false));
-        expect(END, new DiscPlayback(10, true).update(10000, true, false, false));
-        expect(END, new DiscPlayback(10, false).update(500, false, true, true));
+        expect(END, new DiscPlayback(10, true, 0).update(9100, true, true, false));
+        expect(END, new DiscPlayback(10, true, 0).update(10000, true, false, false));
+        expect(END, new DiscPlayback(10, false, 0).update(500, false, true, true));
 
         // The decoded samples carry frame indices. Include time spent opening and buffering.
         var clock = new AtomicInteger();
@@ -96,6 +97,47 @@ public final class TrainDiscTest {
             throw new AssertionError("late decode not cancelled");
         } catch (CancellationException expected) {}
         System.out.println("Disc snapshots, audiences, re-entry, bounded recovery, seek, buffering, EOF and cancellation passed");
+    }
+
+    private static void checkIntro() throws Exception {
+        var audience = new DiscAudience<String>(100, 1);
+        var stopped = new ArrayList<String>();
+        audience.nearby("first", 100, (who, time) -> {});
+        audience.nearby("late", 1100, (who, time) -> { throw new AssertionError("late start"); });
+        if (!audience.finished(1100) || audience.tailFinished(1500) || !audience.tailFinished(3600))
+            throw new AssertionError("tail window");
+        audience.clear(stopped::add);
+        if (!stopped.equals(List.of("first"))) throw new AssertionError("missed stop");
+
+        // A one-second announcement can finish at the server before the first local buffer arrives.
+        for (int ready : new int[]{0, 150, 250, 1100}) {
+            var listener = new DiscPlayback(1, true, 0);
+            expect(WAIT, listener.update(0, false, false, false));
+            expect(OPEN, listener.update(ready, true, false, false));
+            var clock = new AtomicInteger(ready);
+            byte[] markers = new byte[1730];
+            markers[0] = 17;
+            markers[1729] = 61;
+            var pcm = new AudioInputStream(new ByteArrayInputStream(markers),
+                    new AudioFormat(1000, 16, 1, true, false), 865);
+            try (var clip = new DiscStream(pcm, () -> listener.position(clock.getAndSet(ready + 750)),
+                    () -> listener.expired(clock.get()))) {
+                var first = clip.read(1000);
+                var last = clip.read(1000);
+                if (first.get(0) != 17 || last.remaining() != 730 || last.get(last.limit() - 1) != 61
+                        || clip.read(1000) != null) throw new AssertionError("truncated announcement");
+            }
+            expect(FOLLOW, listener.update(ready + 1615, true, true, true));
+            expect(END, listener.update(ready + 1615, true, true, false));
+        }
+        var late = new DiscPlayback(10, true, 50);
+        var away = new DiscPlayback(10, true, 0);
+        away.missedStart();
+        if (late.position(50) != 50 || away.position(250) != 250) throw new AssertionError("late join");
+        var retry = new DiscPlayback(10, true, 0);
+        expect(RELEASE, retry.update(300, true, true, false));
+        if (retry.position(1300) != 1300) throw new AssertionError("restart on retry");
+        expect(END, new DiscPlayback(1, true, 0).update(2100, true, false, false));
     }
 
     private static void checkStreamRelease() throws Exception {

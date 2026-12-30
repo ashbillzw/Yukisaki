@@ -75,7 +75,7 @@ final class TrainDiscSound extends NetMusicSound {
             this.song = song;
             this.level = mc.level;
             this.url = url;
-            this.playback = new DiscPlayback(song.seconds(), synced);
+            this.playback = new DiscPlayback(song.seconds(), synced, elapsed);
             this.start = clock(mc) - elapsed;
         }
 
@@ -88,9 +88,11 @@ final class TrainDiscSound extends NetMusicSound {
             elapsed = Math.max(elapsed, clock(mc) - start);
             var train = CreateClient.RAILWAYS.trains.get(song.trainId());
             var point = train == null || train.invalid ? null : TrainSoundPoint.get(train);
-            boolean audible = point != null && point.distance() <= TrainDiscPacket.RANGE
-                    && mc.options.getSoundSourceVolume(SoundSource.MASTER) > 0
+            boolean enabled = mc.options.getSoundSourceVolume(SoundSource.MASTER) > 0
                     && mc.options.getSoundSourceVolume(SoundSource.RECORDS) > 0;
+            boolean near = point != null && point.distance() <= TrainDiscPacket.RANGE;
+            if (!enabled || (point != null && !near)) playback.missedStart();
+            boolean audible = enabled && near;
             var manager = mc.getSoundManager();
             boolean active = sound != null && !sound.isStopped() && manager.isActive(sound);
             switch (playback.update(elapsed, audible, sound != null, active)) {
@@ -128,8 +130,8 @@ final class TrainDiscSound extends NetMusicSound {
 
     @Override
     public CompletableFuture<AudioStream> getStream(SoundBufferLibrary buffers, Sound sound, boolean loop) {
-        opening = DiscStream.play(this, this::stop, session.url, () -> session.elapsed,
-                () -> cancelled || session.elapsed >= session.song.seconds() * 1000L,
+        opening = DiscStream.play(this, this::stop, session.url, () -> session.playback.position(session.elapsed),
+                () -> cancelled || session.playback.expired(session.elapsed),
                 () -> super.getStream(buffers, sound, loop));
         return opening;
     }
