@@ -137,6 +137,7 @@
     "xaeros.XaeroPauseScreenOverrideMixin",
     "client.BackgroundLaunchMixin",
     "client.MaidStorageScrollMixin",
+    "client.NavigatorScrollMixin",
     "maid.CarriagePassengerMixin",
     "client.BinocularVoiceKeyMixin",
     "client.VoiceChatSetupHintMixin",

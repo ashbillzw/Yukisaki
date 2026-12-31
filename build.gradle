@@ -51,6 +51,9 @@ dependencies {
 
     implementation fg.deobf("local:create:${create_version}")
     implementation fg.deobf("local:pantographsandwires-forge:${pantographsandwires_version}")
+    compileOnly files(zipTree(localJar("pantographsandwires-forge-${pantographsandwires_version}.jar")).matching {
+        include "META-INF/jars/dragonlib-*.jar"
+    })
     implementation fg.deobf("local:simpleplanes:${simpleplanes_version}")
     implementation fg.deobf("local:ctl-forge:${ctl_version}")
     implementation fg.deobf("local:touhoulittlemaid:${touhoulittlemaid_version}")

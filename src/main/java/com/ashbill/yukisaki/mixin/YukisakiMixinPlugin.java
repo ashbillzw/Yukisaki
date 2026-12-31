@@ -72,6 +72,9 @@ public class YukisakiMixinPlugin implements IMixinConfigPlugin {
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
         LoadingModList mods = LoadingModList.get();
         String prefix = "com.ashbill.yukisaki.mixin.";
+        if (mixinClassName.equals(prefix + "client.NavigatorScrollMixin"))
+            return hasVersion(mods, "createrailwaysnavigator", "1.20.1-beta-0.8.4")
+                    && hasVersion(mods, "dragonlib", "1.20.1-2.2.28");
         if (mixinClassName.startsWith(prefix + "music."))
             return hasMods(mods, "touhou_little_maid") && hasVersion(mods, "netmusic", "1.5.2-forge+mc1.20.1");
         if (mixinClassName.equals(prefix + "client.ComputerMenuScreenMixin") || mixinClassName.equals(prefix + "DiscPlaybackMixin")) return hasMods(mods, "netmusic");
