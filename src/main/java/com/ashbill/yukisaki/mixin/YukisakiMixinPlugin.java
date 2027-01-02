@@ -110,6 +110,9 @@ public class YukisakiMixinPlugin implements IMixinConfigPlugin {
         if (mixinClassName.equals(prefix + "localization.RplClientMessageMixin"))
             return hasMods(mods, "ritchiesprojectilelib");
         if (mixinClassName.startsWith(prefix + "xaeros.")) return hasMods(mods, "xaeroworldmap");
+        if (mixinClassName.equals(prefix + "railways.ExtendedBogeysMenuMixin"))
+            return hasVersion(mods, "extendedbogeys", "0.5.14-1.20.1-0.5.1.f-forge")
+                    && hasVersion(mods, "railways", "1.6.7+forge-mc1.20.1");
         if (mixinClassName.startsWith(prefix + "railways.")) return hasMods(mods, "railways");
         if (mixinClassName.startsWith(prefix + "chloride.")) return hasMods(mods, "chloride");
         if (mixinClassName.equals(prefix + "create.SoapFanMixin"))
@@ -117,6 +120,8 @@ public class YukisakiMixinPlugin implements IMixinConfigPlugin {
         if (mixinClassName.startsWith(prefix + "watut.")) return hasVersion(mods, "watut", "1.20.1-1.2.3");
         if (mixinClassName.equals(prefix + "create.schedule.client.SchedulePreviewMixin"))
             return hasMods(mods, "create") && hasVersion(mods, "watut", "1.20.1-1.2.3");
+        if (mixinClassName.equals(prefix + "create.KineticFlickerMixin"))
+            return hasVersion(mods, "create", "0.5.1.j");
         if (mixinClassName.startsWith(prefix + "create.")) return hasMods(mods, "create");
         if (mixinClassName.equals(prefix + "cookery.CuttingBoardJadeMixin"))
             return hasVersion(mods, "farmersdelight", "1.20.1-1.3.4") && hasVersion(mods, "jade", "11.13.3+forge");
@@ -125,7 +130,9 @@ public class YukisakiMixinPlugin implements IMixinConfigPlugin {
         if (mixinClassName.equals(prefix + "cookery.BlazeStoveMixin"))
             return hasVersion(mods, "create_central_kitchen", "1.3.13") && hasVersion(mods, "farmersdelight", "1.20.1-1.3.4");
         if (mixinClassName.equals(prefix + "cookery.StockpotCarrierMixin")) {
-            return hasMods(mods, "farmersdelight") && hasVersion(mods, "kaleidoscope_cookery", "1.7.0-forge+mc1.20.1");
+            return hasMods(mods, "farmersdelight")
+                    && (hasVersion(mods, "kaleidoscope_cookery", "1.7.0-forge+mc1.20.1")
+                    || hasVersion(mods, "kaleidoscope_cookery", "1.8.0-forge+mc1.20.1"));
         }
         if (mixinClassName.equals(prefix + "AutoRestartTaskMixin")) {
             return hasVersion(mods, "auto_restart", "2.0.2");

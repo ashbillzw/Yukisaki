@@ -170,6 +170,7 @@ def ruleTests = [
     postageTest: 'mail.PostageTest',
     giftBoxTest: 'shop.GiftBoxTest',
     cauldronPotionMixingTest: 'compat.cauldron.PotionMixingTest',
+    clientVersionsTest: 'config.ClientVersionsTest',
     gameMenuConfigTest: 'config.GameMenuConfigTest',
     whitelistMessageTest: 'mixin.vanilla.WhitelistMessageTest',
     perfTest: 'server.perf.PerfTest',

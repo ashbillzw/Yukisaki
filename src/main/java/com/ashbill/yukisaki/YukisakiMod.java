@@ -5,6 +5,7 @@ import com.ashbill.yukisaki.compat.cauldron.HeatSources;
 import com.ashbill.yukisaki.compat.cauldron.LegacyCauldrons;
 import com.ashbill.yukisaki.compat.cauldron.MilkIntegration;
 import com.ashbill.yukisaki.compat.trainmap.TrainMapSync;
+import com.ashbill.yukisaki.config.ClientVersions;
 import com.ashbill.yukisaki.currency.CurrencyBalance;
 import com.ashbill.yukisaki.currency.CurrencyHud;
 import com.ashbill.yukisaki.disc.DiscNetwork;
@@ -45,6 +46,7 @@ public class YukisakiMod {
 
     public YukisakiMod() {
         var mods = ModList.get();
+        ClientVersions.register(mods.getModContainerById("yukisaki").orElseThrow().getModInfo().getVersion().toString());
         var bus = FMLJavaModLoadingContext.get().getModEventBus();
         if (mods.isLoaded("patchouli"))
             ServerGuide.init();

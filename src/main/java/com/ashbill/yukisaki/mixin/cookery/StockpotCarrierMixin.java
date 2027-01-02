@@ -16,12 +16,15 @@ public abstract class StockpotCarrierMixin {
     @Shadow private ResourceLocation recipeId;
 
     // Converted recipes keep their Farmer's Delight ID but aren't registered as stockpot recipes.
-    @ModifyExpressionValue(method = "takeOutProduct", at = @At(value = "FIELD",
+    // Cookery 1.8 moved the fallback from hand pickup to the shared hand/dispenser lookup.
+    @ModifyExpressionValue(method = {"takeOutProduct", "getCarrier"}, at = @At(value = "FIELD",
             target = "Lcom/github/ysbbbbbb/kaleidoscopecookery/crafting/serializer/StockpotRecipeSerializer;DEFAULT_CARRIER:Lnet/minecraft/world/item/crafting/Ingredient;"))
     private Ingredient yukisaki$carrier(Ingredient fallback, Level level) {
         if (!StockpotRecipeSerializer.EMPTY_ID.equals(recipeId)
-                && level.getRecipeManager().byKey(recipeId).orElse(null) instanceof CookingPotRecipe recipe)
-            return Ingredient.of(recipe.getOutputContainer());
+                && level.getRecipeManager().byKey(recipeId).orElse(null) instanceof CookingPotRecipe recipe) {
+            var container = recipe.getOutputContainer();
+            return container.isEmpty() ? Ingredient.EMPTY : Ingredient.of(container);
+        }
         return fallback;
     }
 }

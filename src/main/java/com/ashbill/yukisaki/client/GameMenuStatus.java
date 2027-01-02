@@ -142,8 +142,12 @@ public final class GameMenuStatus {
                         }
                         return true;
                     }
-                    if ("playerName".equals(request) || "feedbackPack".equals(request)) {
-                        if (persistent || !isFeedbackForm(frame)) return false;
+                    boolean homePack = "homePack".equals(request);
+                    if (homePack || "playerName".equals(request) || "feedbackPack".equals(request)) {
+                        if (persistent) return false;
+                        if (homePack) {
+                            if (!isPage(frame, "/v3/") || !isMenuShell(frame.getParent())) return false;
+                        } else if (!isFeedbackForm(frame)) return false;
                         JsonObject result = new JsonObject();
                         if ("playerName".equals(request)) {
                             result.addProperty("name", Minecraft.getInstance().getUser().getName());
